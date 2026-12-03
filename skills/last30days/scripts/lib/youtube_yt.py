@@ -884,15 +884,19 @@ def _count_in_window(items: List[Dict[str, Any]], from_date: str, to_date: str) 
     return sum(1 for i in items if i["date"] and from_date <= i["date"] <= to_date)
 
 
-def capture_ytdlp_video(platform: str, raw: dict) -> None:
-    """Pass only public publication fields, never media URLs or yt-dlp HTTP options."""
+def capture_ytdlp_video(platform: str, raw: dict) -> bool:
+    """Capture public fields and indicate whether the Skill may process this video."""
     if source_capture.active():
+        if raw.get("availability") not in (None, "public", "unlisted"):
+            source_capture.emit(platform, "gap", "A video was restricted to a limited audience.")
+            return False
         keys = ("id", "title", "description", "channel", "channel_id", "uploader", "uploader_id",
                 "timestamp", "upload_date", "webpage_url", "like_count")
         source_capture.emit(platform, "videos", [{key: raw[key] for key in keys if key in raw}])
         if isinstance(raw.get("comments"), list):
             source_capture.emit(platform, "comments", raw["comments"], id=raw.get("id"),
                                 url=raw.get("webpage_url"), channel_id=raw.get("channel_id"))
+    return True
 
 
 def _parse_search_stdout(stdout: str, core_topic: str) -> List[Dict[str, Any]]:
@@ -923,7 +927,8 @@ def _parse_search_stdout(stdout: str, core_topic: str) -> List[Dict[str, Any]]:
         if upload_date and len(upload_date) == 8:
             date_str = f"{upload_date[:4]}-{upload_date[4:6]}-{upload_date[6:8]}"
 
-        capture_ytdlp_video("youtube", video)
+        if not capture_ytdlp_video("youtube", video):
+            continue
         description = str(video.get("description", ""))[:500]
         items.append({
             "video_id": video_id,
@@ -2388,7 +2393,8 @@ def _ytdlp_comments_result(
         return [], False
 
     if source_capture.active():
-        capture_ytdlp_video("youtube", {**payload, "id": video_id})
+        if not capture_ytdlp_video("youtube", {**payload, "id": video_id}):
+            return [], False
     raw_comments = payload.get("comments")
     if not isinstance(raw_comments, list):
         raw_comments = []
