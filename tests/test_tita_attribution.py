@@ -158,9 +158,9 @@ def test_native_quote_keeps_only_the_posters_added_words(monkeypatch, tmp_path):
     archive, = tmp_path.rglob("archive.jsonl")
     rows = {ids.index(int(r["native_id"])): r["metadata"]["attribution"] for line in
             archive.read_text().splitlines() if (r := json.loads(line))}
-    for i in (1, 3):
-        assert rows[i]["relationship"] == "repetition" and rows[i]["origin_id"] == f"x:{base}"
-        assert rows[i]["words"] is None and rows[i]["speaker"] == "sol"
+    assert 3 not in rows  # A silent repost does not enter the research window.
+    assert rows[1]["relationship"] == "repetition" and rows[1]["origin_id"] == f"x:{base}"
+    assert rows[1]["words"] is None and rows[1]["speaker"] == "sol"
     assert rows[2]["speaker"] == "paz" and rows[2]["words"] == "My parcel arrived after a week."
     assert rows[4]["words"] is None and rows[4]["speaker"] is None
 
