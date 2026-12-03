@@ -10,7 +10,7 @@ import ipaddress
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import urlsplit, urlunsplit
 
-from . import http, public_host
+from . import http, public_host, source_capture
 
 _BLOCKED_METADATA_HOSTS = frozenset({
     "metadata",
@@ -246,6 +246,17 @@ def search_feeds(
     if not isinstance(feeds, list):
         feeds = []
 
+    if source_capture.active():
+        for feed in feeds:
+            if not isinstance(feed, dict) or not isinstance(feed.get("noteCard"), dict):
+                continue
+            note = feed["noteCard"]
+            # Keep the bridge's xsecToken out of all observation events.
+            user = note.get("user") if isinstance(note.get("user"), dict) else {}
+            public = {k: note.get(k) for k in ("title", "displayTitle", "desc", "displayDesc", "time")}
+            public.update(id=feed.get("id") or note.get("noteId"), nickname=user.get("nickname"),
+                          userId=user.get("userId"))
+            source_capture.emit("xiaohongshu", "post", public)
     # Cap source volume similarly to other web sources.
     limit = {"quick": 8, "default": 15, "deep": 25}.get(depth, 15)
     items: List[Dict[str, Any]] = []

@@ -50,7 +50,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import env, health, log, schema
+from . import env, health, log, schema, source_capture
 from .relevance import token_overlap_relevance as _compute_relevance
 from .query import leading_mentions
 from .x_api import _clean_handle, _decode_snowflake, _looks_generated, is_own_post
@@ -202,6 +202,7 @@ class Envelope:
     warnings: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+    _archive_rows: dict = field(default_factory=dict, repr=False, compare=False)
     _topic_served: bool = field(default=False, repr=False, compare=False)
     _lanes_served: bool = field(default=False, repr=False, compare=False)
 
@@ -211,6 +212,7 @@ class Envelope:
             if self._topic_served:
                 return None
             self._topic_served = True
+            self._capture(self.topic_items)
             return list(self.topic_items)
 
     def take_lanes(self) -> list[EnvelopeCall] | None:
@@ -219,7 +221,17 @@ class Envelope:
             if self._lanes_served:
                 return None
             self._lanes_served = True
+            for call in self.lane_calls:
+                self._capture(call.posts)
             return list(self.lane_calls)
+
+    def _capture(self, posts):
+        if not self._archive_rows:
+            return
+        for item in posts:
+            row = self._archive_rows.get(item["post_id"])
+            if row:
+                source_capture.emit("x", "envelope", row)
 
     @property
     def provenance(self) -> str:
@@ -604,6 +616,7 @@ def read(
     lane_calls: list[EnvelopeCall] = []
     seen_ids: set[str] = set()
     kept_ids: list[str] = []
+    archive_rows = {}
     total = 0
     now_plus = datetime.now(timezone.utc) + timedelta(days=1)
 
@@ -665,6 +678,17 @@ def read(
                     counters["lane-mismatch"] += 1
                     seen_ids.discard(item["post_id"])
                     continue
+            if source_capture.active():
+                archive_rows[item["post_id"]] = {
+                    "id": item["post_id"], "author_handle": item["author_handle"], "text": row["text"],
+                    "created_at": row.get("created_at") if _parse_iso(str(row.get("created_at") or "")) else item["date"],
+                    "likes": item["engagement"]["likes"],
+                    "referenced_tweets": [
+                        {"type": ref["type"], "id": _post_id(ref["id"])}
+                        for ref in (row.get("referenced_tweets") or []) if isinstance(ref, dict)
+                        and ref.get("type") in ("quoted", "replied_to", "retweeted") and _post_id(ref.get("id"))
+                    ] if isinstance(row.get("referenced_tweets"), list) else [],
+                }
             kept.append(item)
             kept_ids.append(item["post_id"])
 
@@ -706,6 +730,7 @@ def read(
         accepted=accepted,
         total=total,
         lane_counts=lane_counts,
+        _archive_rows=archive_rows,
         call_lanes=call_lanes,
         warnings=warnings,
         notes=notes,
@@ -731,7 +756,8 @@ def _ingest_row(
     Returns ``None`` after incrementing the matching counter. The citation
     URL is always engine-built from the id and the validated handle.
     """
-    if set(row) - ROW_FIELDS:
+    valid_fields = ROW_FIELDS | {"referenced_tweets"} if source_capture.active() else ROW_FIELDS
+    if set(row) - valid_fields:
         counters["extra-fields"] += 1
 
     post_id = _post_id(row.get("id"))

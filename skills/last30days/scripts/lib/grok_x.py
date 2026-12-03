@@ -50,7 +50,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from . import auth_safety, grok_audit, health, http, log, subproc, usage
+from . import auth_safety, grok_audit, health, http, log, subproc, usage, source_capture
 from .dates import x_date_filters
 from .relevance import token_overlap_relevance as _compute_relevance
 # One copy of the snowflake, handle-grammar, and generated-sequence helpers
@@ -786,6 +786,8 @@ def _parse_x_response_with_reason(
         }
         by_post_id[post_id] = item
         items.append(item)
+    if items:
+        source_capture.emit("x", "gap", "Grok CLI returned model-written results without independently retrieved post text.")
     return items, ""
 
 

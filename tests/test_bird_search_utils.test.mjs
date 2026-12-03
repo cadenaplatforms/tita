@@ -412,3 +412,12 @@ test('HIGH-162: searchPaged follows TimelineReplaceEntry cursor and preserves Tw
     ['301', '302'],
   );
 });
+
+test('archive projection retains untrimmed native wording and repost target', () => {
+  const origin = makeRawTweet('101', 'listener', '  Acme\nagain?! 😩  ');
+  const repost = makeRawTweet('102', 'neighbor', 'RT @listener: Acme');
+  repost.legacy.retweeted_status_result = {result: origin};
+  const result = mapTweetResult(repost, {archive: true});
+  assert.equal(result.retweetedTweet.id, '101');
+  assert.equal(result.retweetedTweet.sourceText, '  Acme\nagain?! 😩  ');
+});

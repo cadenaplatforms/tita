@@ -748,6 +748,8 @@ One accepted ticker gives the usual line, with the company named beside the tick
 
 ### `--x-posts` flag
 
+The Tita runner also accepts this flag. For `/tita <subject>`, the host must copy the public posting account’s exact words from the retrieved post into the envelope. A Tita envelope row may also include native `referenced_tweets` objects with a numeric `id` and a `type` of `replied_to`, `quoted`, or `retweeted`.
+
 `--x-posts <path>` hands the engine an X result the hosting model fetched itself (on Grok Bot, through the X for Grok Bot connector or the bot's built-in X tools); it replaces the engine's X fetch for that run and works on any host. The value is a file path only (inline JSON exits `2`): a regular `.json` file in the `last30days-x-posts/1` shape, never read from inside the config dir or a credential store.
 
 | Field | Meaning |

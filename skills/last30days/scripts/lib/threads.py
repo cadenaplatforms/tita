@@ -11,7 +11,7 @@ import math
 import re
 from typing import Any, Dict, List, Optional
 
-from . import auth_safety, dates, http, log
+from . import auth_safety, dates, http, log, source_capture
 from .relevance import token_overlap_relevance as _compute_relevance
 
 SCRAPECREATORS_BASE = "https://api.scrapecreators.com/v1/threads"
@@ -190,6 +190,7 @@ def search_threads(
         or []
     )
 
+    source_capture.emit("threads", "posts", raw_items)
     # Limit to configured count
     raw_items = raw_items[:config["results"]]
 

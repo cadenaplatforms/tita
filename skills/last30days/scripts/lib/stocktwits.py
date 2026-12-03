@@ -32,6 +32,8 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
+from . import source_capture
+
 _UA = "Mozilla/5.0 (last30days stocktwits source)"
 _STREAM_URL = "https://api.stocktwits.com/api/2/streams/symbol/{symbol}.json"
 _SEARCH_URL = "https://api.stocktwits.com/api/2/search/symbols.json"
@@ -253,6 +255,7 @@ def search_stocktwits(
             batch = data.get("messages", [])
             if not batch:
                 break
+            source_capture.emit("stocktwits", "posts", batch)
             messages.extend(batch)
             cursor = data.get("cursor", {})
             if not cursor.get("more") or not cursor.get("max"):

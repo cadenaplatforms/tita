@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from . import health, http, log, providers, x_api
+from . import health, http, log, providers, x_api, source_capture
 
 
 def _safe_text(val) -> str:
@@ -479,4 +479,6 @@ def parse_x_response(
             outcome_state=health.SCHEMA_DRIFT,
         )
 
+    if clean_items:
+        source_capture.emit("x", "gap", "xAI returned model-written results without independently retrieved post text.")
     return clean_items

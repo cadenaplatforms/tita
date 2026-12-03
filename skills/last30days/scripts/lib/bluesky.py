@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode, urlsplit
 
-from . import auth_safety, http, log, public_host
+from . import auth_safety, http, log, public_host, source_capture
 
 BSKY_SESSION_URL = "https://bsky.social/xrpc/com.atproto.server.createSession"
 BSKY_REFRESH_URL = "https://bsky.social/xrpc/com.atproto.server.refreshSession"
@@ -740,6 +740,7 @@ def parse_bluesky_response(response: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
     posts = response.get("posts", [])
     items = []
+    source_capture.emit("bluesky", "posts", posts)
 
     for i, post in enumerate(posts):
         record = post.get("record") or {}

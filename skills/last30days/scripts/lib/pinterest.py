@@ -11,7 +11,7 @@ import re
 import sys
 from typing import Any, Dict, List, Optional, Set
 
-from . import auth_safety, dates, http, log
+from . import auth_safety, dates, http, log, source_capture
 
 SCRAPECREATORS_BASE = "https://api.scrapecreators.com/v1/pinterest"
 
@@ -154,6 +154,7 @@ def search_pinterest(
     # Extract items from response - try common SC response shapes
     raw_items = data.get("pins") or data.get("results") or data.get("data") or data.get("items") or []
 
+    source_capture.emit("pinterest", "posts", raw_items)
     # Limit to configured count
     raw_items = raw_items[:config["results_per_page"]]
 

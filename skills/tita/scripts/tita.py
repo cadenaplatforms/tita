@@ -11,11 +11,12 @@ from uuid import uuid4
 # Both Skills are installed as siblings under the Harness skills directory.
 RUNTIME = Path(__file__).resolve().parent
 sys.path[:0] = [str(RUNTIME), str(RUNTIME.parents[1] / "last30days" / "scripts")]
-from lib import env, pipeline, source_capture
+from lib import dates, env, pipeline, source_capture, x_envelope
 
 import tita_reddit
+import tita_social
 
-DECODERS = {"reddit": tita_reddit.decode}
+DECODERS = {"reddit": tita_reddit.decode, **tita_social.DECODERS}
 
 
 def render_brief(subject, report, records):
@@ -61,6 +62,7 @@ def main(argv=None):
     parser.add_argument("subject", help="One named person or company")
     parser.add_argument("--save-dir", help="Parent directory for this run’s two outputs")
     parser.add_argument("--as-of", help="End of the research window (YYYY-MM-DD)")
+    parser.add_argument("--x-posts", help="Validated public posts supplied by a host X lane")
     args = parser.parse_args(argv)
     subject = args.subject.strip()
     if not subject:
@@ -80,8 +82,15 @@ def main(argv=None):
                 records[record.id] = record
 
     with source_capture.observe(capture):
+        x_posts = None
+        if args.x_posts:
+            try:
+                window = dates.get_date_range(30, as_of_date=args.as_of)
+                x_posts = x_envelope.read(args.x_posts, window, subject)
+            except x_envelope.EnvelopeContractError as exc:
+                parser.error(str(exc))
         report = pipeline.run(topic=subject, config=env.get_config(), depth="default",
-                              requested_sources=["reddit"], as_of_date=args.as_of)
+                              requested_sources=["reddit"], as_of_date=args.as_of, x_posts=x_posts)
     dest = save_outputs(Path(directory), subject, report, sorted(records.values(), key=lambda r: r.id))
     print(dest / "brief.md")
     print(dest / "archive.jsonl")
