@@ -24,7 +24,7 @@ import shutil
 from typing import Any, Dict, List
 from urllib.parse import parse_qs, urlparse
 
-from . import cjk, log, subproc
+from . import cjk, log, source_capture, subproc
 from .relevance import token_overlap_relevance
 
 
@@ -313,6 +313,7 @@ def search_news_rss(
     response = _run_cli(cmd, timeout=SEARCH_TIMEOUT)
 
     records = response.get("results") or []
+    source_capture.emit("news_rss", "reporting", records)
     if isinstance(records, list):
         in_window: list[dict[str, Any]] = []
         undated: list[dict[str, Any]] = []

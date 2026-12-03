@@ -21,8 +21,15 @@ import tita_forums
 import tita_reddit
 import tita_social
 import tita_videos
+import tita_web
 
-DECODERS = {"reddit": tita_reddit.decode, **tita_forums.DECODERS, **tita_social.DECODERS, **tita_videos.DECODERS}
+DECODERS = {
+    "reddit": tita_reddit.decode,
+    **tita_forums.DECODERS,
+    **tita_social.DECODERS,
+    **tita_videos.DECODERS,
+    **tita_web.DECODERS,
+}
 
 
 def render_brief(subject, report, records):
