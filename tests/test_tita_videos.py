@@ -199,3 +199,19 @@ def test_youtube_comment_excerpt_retains_reported_language_and_pagination_gap(mo
     assert remark.metadata["translation"] == "Again…" and remark.metadata["author_id"] == "UC99"
     assert remark.metadata["source_date"] == "3 days ago" and remark.score == 7
     assert any("page" in gap for _, gap in gaps)
+
+
+def test_search_result_beyond_display_cap_retains_its_embedded_comments(monkeypatch):
+    rows = [{"code": f"REEL{x}", "caption": "Acme", "owner": {"username": "studio"},
+             "taken_at": "2026-11-24"} for x in range(12)]
+    rows[-1]["preview_comments"] = [{"pk": "12", "text": " 😩 ", "user": {"username": "sol"}}]
+    monkeypatch.setattr(http, "get", lambda *a, **kw: {"reels": rows})
+    observed = []
+    with collect(observed):
+        items = instagram.search_instagram("Acme", "2026-11-01", "2026-12-01",
+                                           depth="quick", token="dummy")["items"]
+    assert len(items) == 10
+    remark = next(r for r in observed if r.contribution_type == "comment")
+    assert remark.original_text == " 😩 " and remark.author == "sol"
+    assert remark.parent_id == next(r.id for r in observed if r.source_url.endswith("/REEL11/")
+                                    and r.contribution_type == "caption")

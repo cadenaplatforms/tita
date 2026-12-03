@@ -34,6 +34,7 @@ def _date(value):
 
 
 def _thread(platform, row, url):
+    url = url or row.get("webpage_url") or row.get("share_url") or row.get("url")
     native = _str(row.get("aweme_id") or row.get("pk") or row.get("id"))
     if platform == "youtube":
         native = native or _str(row.get("videoId") or row.get("video_id"))
@@ -56,8 +57,7 @@ def _thread(platform, row, url):
 
 
 def _caption(platform, row, context):
-    source_url = context.get("url") or row.get("url") or row.get("share_url") or row.get("webpage_url")
-    thread, native, url = _thread(platform, row, source_url)
+    thread, native, url = _thread(platform, row, context.get("url"))
     title = _str(row.get("title"))
     caption = row.get("caption") or row.get("desc") or row.get("description") or title
     text = _object(caption).get("text") if isinstance(caption, dict) else caption
@@ -223,6 +223,9 @@ def decode(platform, event, payload, context):
         for row in payload:
             if isinstance(row, dict):
                 yield from _caption(platform, row, context)
+                for field in ("preview_comments", "comments"):
+                    if isinstance(row.get(field), list):
+                        yield from _comments(platform, row[field], row)
     elif event == "transcript":
         yield from _transcripts(platform, payload, context)
     elif event == "comment_edges" and isinstance(payload, dict):
