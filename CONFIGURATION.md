@@ -24,7 +24,9 @@ This is a focused **configuration reference** maintained alongside the engine. T
 | Linux / macOS | `LAST30DAYS_MEMORY_DIR` defaults to `~/Documents/Last30Days/` | set `LAST30DAYS_MEMORY_DIR=/path` |
 | Windows | `LAST30DAYS_MEMORY_DIR` defaults to `C:\Users\<you>\Documents\Last30Days\` | set `LAST30DAYS_MEMORY_DIR=C:\path` |
 
-Each run produces one file per topic, slug-named:
+Install both skills from this repository in the same Harness skills directory to use `/tita <person or company>`. Tita creates a new run directory under the configured save location and prints paths to `brief.md` and `archive.jsonl`. A one-off `--save-dir` selects the parent directory. If saving is disabled, supply a destination for the two outputs. For scripting or replay, the Tita runner also accepts `--as-of YYYY-MM-DD` for the window end.
+
+Each `/last30days` run produces one file per topic, slug-named:
 `<slug>-raw[-suffix].md`. Same topic + same suffix on the same day overwrites; same topic + same suffix on different days appends a date stamp.
 
 ### Recommended `.env` entry

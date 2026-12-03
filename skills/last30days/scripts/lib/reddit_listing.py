@@ -22,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 from typing import Any, Dict, List, Optional, Set
 from urllib.parse import quote, urlencode
 
+from . import source_capture
 from . import http, reddit_refs
 from .relevance import token_overlap_relevance, tokenize
 
@@ -287,7 +288,9 @@ def _fetch_one_with_status(
             if not local_failures:
                 http._record_failure(http.HTTPError(error or "no response"))
             return [], (error or "no response")
-        return parse_cards(text, query), None
+        cards = parse_cards(text, query)
+        source_capture.emit("reddit", "posts", cards, partial=True)
+        return cards, None
     except Exception as e:
         http._record_failure(e if isinstance(e, http.HTTPError) else http.HTTPError(str(e)))
         _log(f"listing fetch failed r/{subreddit} {sort}: {e}")

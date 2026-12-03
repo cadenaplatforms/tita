@@ -27,6 +27,7 @@ import urllib.request
 from typing import Any, Dict, List, Mapping, Optional
 
 from lib import http
+from . import source_capture
 from . import reddit_refs
 
 
@@ -138,6 +139,7 @@ def _parse_posts(data: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if not permalink or "/comments/" not in permalink:
             continue
 
+        source_capture.emit("reddit", "post", post)
         score = int(post.get("score", 0) or 0)
         num_comments = int(post.get("num_comments", 0) or 0)
         selftext = str(post.get("selftext", ""))

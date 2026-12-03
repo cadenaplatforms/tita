@@ -1,0 +1,92 @@
+"""Normal engine entry point for /tita."""
+import argparse
+from dataclasses import asdict
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+from uuid import uuid4
+
+# Both Skills are installed as siblings under the Harness skills directory.
+RUNTIME = Path(__file__).resolve().parent
+sys.path[:0] = [str(RUNTIME), str(RUNTIME.parents[1] / "last30days" / "scripts")]
+from lib import env, pipeline, source_capture
+
+import tita_reddit
+
+DECODERS = {"reddit": tita_reddit.decode}
+
+
+def render_brief(subject, report, records):
+    lines = [f"# What people are saying about {subject}", "",
+             f"{report.range_from} through {report.range_to}", ""]
+    observations = sorted(enumerate(records, 1), key=lambda pair: (
+        pair[1].contribution_type == "post", -(pair[1].score or 0), pair[1].id))
+    quoted = 0
+    for number, record in observations:
+        if not record.author or not record.source_url:
+            continue
+        lines += [f"**{record.author}** wrote “{record.original_text}”",
+                  f"[{record.id}](archive.jsonl#L{number}) · [Source]({record.source_url})", ""]
+        quoted += 1
+        if quoted == 3:
+            break
+    if not quoted:
+        lines.extend(["I found no attributable public remarks in the sources I could check.", ""])
+    lines += ["## Source coverage", ""]
+    for source, status in sorted(report.source_status.items()):
+        lines.append(f"- {source} — {status.state}" + (f" ({status.detail})" if status.detail else ""))
+    return "\n".join(lines) + "\n"
+
+
+def save_outputs(directory, subject, report, records):
+    directory.mkdir(parents=True, exist_ok=True)
+    temp = Path(tempfile.mkdtemp(prefix=".tita-", dir=directory))
+    try:
+        with (temp / "archive.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
+            for row in records:
+                stream.write(json.dumps(asdict(row), ensure_ascii=False) + "\n")
+        (temp / "brief.md").write_text(render_brief(subject, report, records), encoding="utf-8")
+        dest = directory / f"tita-{report.range_to}-{uuid4().hex}"
+        temp.rename(dest)
+        return dest
+    finally:
+        if temp.exists():
+            shutil.rmtree(temp)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("subject", help="One named person or company")
+    parser.add_argument("--save-dir", help="Parent directory for this run’s two outputs")
+    parser.add_argument("--as-of", help="End of the research window (YYYY-MM-DD)")
+    args = parser.parse_args(argv)
+    subject = args.subject.strip()
+    if not subject:
+        parser.error("A person or company name is required")
+    directory = env.resolve_memory_dir(args.save_dir)
+    if not directory:
+        parser.error("Tita needs a save directory for the brief and archive")
+    records = {}
+
+    def capture(platform, event, payload, context):
+        decoder = DECODERS.get(platform)
+        if decoder is None:
+            return
+        for record in decoder(event, payload, context):
+            old = records.get(record.id)
+            if old is None or (old.partial, -len(old.original_text)) > (record.partial, -len(record.original_text)):
+                records[record.id] = record
+
+    with source_capture.observe(capture):
+        report = pipeline.run(topic=subject, config=env.get_config(), depth="default",
+                              requested_sources=["reddit"], as_of_date=args.as_of)
+    dest = save_outputs(Path(directory), subject, report, sorted(records.values(), key=lambda r: r.id))
+    print(dest / "brief.md")
+    print(dest / "archive.jsonl")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

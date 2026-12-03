@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
+from . import source_capture
 from . import http, reddit_listing, reddit_refs
 from .relevance import token_overlap_relevance
 
@@ -389,6 +390,7 @@ def _search_stream(
                 collector.mark_incomplete()
             break
         page_posts, next_cursor = parse_page(text, query)
+        source_capture.emit("reddit", "posts", page_posts, partial=True)
         new = [p for p in page_posts if p["metadata"]["post_id"] not in seen_ids]
         for p in new:
             seen_ids.add(p["metadata"]["post_id"])
