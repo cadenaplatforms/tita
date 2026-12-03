@@ -10,6 +10,8 @@ Trong 30 ngày qua, mọi người đã nói gì về một cá nhân, công ty 
 
 Tên dự án lấy cảm hứng từ ca sĩ Argentina Tita Merello, người đã hát bản milonga *Se dice de mí*. Chạy `/tita Acme` để xem mọi người đã nói gì về Acme trong 30 ngày qua. Tita lưu một bản tóm tắt và một tệp JSON Lines chứa nguyên văn các phát biểu, kể cả những phản hồi không xuất hiện trong bản tóm tắt. Dùng `/last30days` cho các chủ đề nghiên cứu chung.
 
+Để cài cả hai kỹ năng từ kho mã này, chạy `npx skills add cadenaplatforms/tita` rồi chọn `tita` và `last30days`.
+
 <details>
 <summary>Hướng dẫn gốc của last30days</summary>
 

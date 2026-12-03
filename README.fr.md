@@ -10,6 +10,8 @@ Que dit-on d’une personne, d’une entreprise ou d’une autre entité depuis 
 
 Le nom rend hommage à la chanteuse argentine Tita Merello, interprète de la milonga *Se dice de mí*. Lancez `/tita Acme` pour savoir ce qui se dit sur Acme depuis 30 jours. Tita enregistre une synthèse et une archive JSON Lines des propos originaux, y compris les réponses absentes de la synthèse. Pour une recherche générale, utilisez `/last30days`.
 
+Pour installer les deux compétences de ce dépôt, lancez `npx skills add cadenaplatforms/tita` et sélectionnez `tita` et `last30days`.
+
 <details>
 <summary>Guide original de last30days</summary>
 

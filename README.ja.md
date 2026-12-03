@@ -10,6 +10,8 @@
 
 名前の由来は、ミロンガ『Se dice de mí』を歌ったアルゼンチンの歌手ティタ・メレジョです。`/tita Acme` を実行すると、過去30日間に人々が Acme について何を語ったかを調べられます。Tita はレポートと、レポートに載らなかった返信も含めた発言の原文を収録した JSON Lines ファイルを保存します。一般的な調査には `/last30days` を使います。
 
+このリポジトリから両方のスキルをインストールするには、`npx skills add cadenaplatforms/tita` を実行し、`tita` と `last30days` を選択します。
+
 <details>
 <summary>last30days オリジナルガイド</summary>
 
