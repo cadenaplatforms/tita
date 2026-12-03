@@ -1,6 +1,6 @@
 ---
 name: tita
-description: Research what people are saying about one named person or company in the past 30 days. Save a finished brief with source links and a JSON Lines archive of the original contributions.
+description: What are people saying about this person or company?
 ---
 
 # Tita
