@@ -53,7 +53,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import urlparse
 
-from . import health, log, subproc
+from . import health, log, source_capture, subproc
 from .fusion import _normalize_url
 from .relevance import LOW_SIGNAL_QUERY_TOKENS, STOPWORDS, token_overlap_relevance
 
@@ -1053,6 +1053,9 @@ def fetch_top_posts(
     cmd = _build_posts_args(cleaned_id, posts_per)
     response = _run_cli(cmd, timeout=timeout, deadline=deadline, cancel=cancel)
     raw = response.get("results") or []
+    source_capture.emit("digg", "posts", raw, cluster=cleaned_id)
+    if response.get("error"):
+        source_capture.emit("digg", "gap", "A Digg cluster's source posts could not be retrieved.")
     out: List[Dict[str, Any]] = []
     for entry in raw:
         post = _parse_post(entry)
@@ -1277,8 +1280,10 @@ def fetch_story_sources(
             cancel=cancel,
         )
         if response.get("error"):
+            source_capture.emit("digg", "gap", "A Digg cluster's source posts could not be retrieved.")
             failing.set()
             return None
+        source_capture.emit("digg", "posts", response.get("results"), cluster=cluster_id)
         posts: List[Dict[str, Any]] = []
         source_urls: List[str] = []
         for row in response.get("results") or []:

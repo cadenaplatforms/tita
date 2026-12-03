@@ -14,9 +14,10 @@ sys.path[:0] = [str(RUNTIME), str(RUNTIME.parents[1] / "last30days" / "scripts")
 from last30days import resolve_requested_sources
 from lib import env, pipeline, schema, source_capture
 
+import tita_forums
 import tita_reddit
 
-DECODERS = {"reddit": tita_reddit.decode}
+DECODERS = {"reddit": tita_reddit.decode, **tita_forums.DECODERS}
 
 
 def render_brief(subject, report, records):

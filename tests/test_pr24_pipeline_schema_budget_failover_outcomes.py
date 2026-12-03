@@ -334,7 +334,7 @@ class TestHigh025FinalizationDeadline:
 
         called: list[tuple[str, float | None]] = []
 
-        def fake_fetch(article_id: str, deadline: float | None = None):
+        def fake_fetch(article_id: str, deadline: float | None = None, *, article_url=None):
             called.append((article_id, deadline))
             return [{"author": "a", "text": "Nice writeup", "replies": 2}]
 

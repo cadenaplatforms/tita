@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any
 
-from . import http, log
+from . import http, log, source_capture
 from .relevance import token_overlap_relevance
 
 ARTICLES_URL = "https://dev.to/api/articles"
@@ -241,6 +241,7 @@ def search_devto(
             errors.append(f"tag {tag}: {exc}")
             _log(f"tag feed failed for '{tag}': {exc}")
             continue
+        source_capture.emit("devto", "articles", rows)
         rows = [row for row in rows if row.get("id") is not None and _in_window(row, from_date, to_date)]
         if historical:
             rows = _top_engaged(rows, TAG_PER_PAGE)
@@ -267,6 +268,7 @@ def search_devto(
             errors.append(f"search: {exc}")
             _log(f"search failed for '{query}': {exc}")
             rows = []
+        source_capture.emit("devto", "articles", rows)
         kept = dropped = 0
         relevant = []
         for row in rows:
@@ -333,15 +335,17 @@ def _strip_html(text: str) -> str:
     return html.unescape(text).strip()
 
 
-def _fetch_comments(article_id: str, deadline: float | None = None) -> list[dict[str, Any]]:
+def _fetch_comments(article_id: str, deadline: float | None = None, *, article_url: str | None = None) -> list[dict[str, Any]]:
     if deadline is not None and time.monotonic() >= deadline:
         return []
     url = f"{COMMENTS_URL}?{urllib.parse.urlencode({'a_id': article_id})}"
     try:
         rows = _get_list(url, deadline=deadline)
     except Exception as exc:
+        source_capture.emit("devto", "gap", "Some article comments could not be retrieved.")
         _log(f"comments failed for article {article_id}: {exc}")
         return []
+    source_capture.emit("devto", "comments", rows, article_id=article_id, article_url=article_url)
     comments = []
     for row in rows:
         body_html = str(row.get("body_html") or "")
@@ -397,11 +401,7 @@ def enrich_source_items(
         wait_budget = min(wait_budget, remaining)
     executor = ThreadPoolExecutor(max_workers=len(targets))
     futures = {
-        (
-            http.submit_with_context(executor, _fetch_comments, item.item_id, deadline)
-            if deadline is not None
-            else http.submit_with_context(executor, _fetch_comments, item.item_id)
-        ): item
+        http.submit_with_context(executor, _fetch_comments, item.item_id, deadline, article_url=item.url): item
         for item in targets
     }
     try:

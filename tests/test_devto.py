@@ -449,7 +449,7 @@ def test_enrichment_stops_waiting_at_its_time_limit(monkeypatch):
 
     release = threading.Event()
 
-    def stuck(article_id):
+    def stuck(article_id, deadline=None, *, article_url=None):
         release.wait(5)
         return [{"author": "a", "text": "late", "replies": 0}]
 
