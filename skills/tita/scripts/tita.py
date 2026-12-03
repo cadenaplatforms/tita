@@ -14,6 +14,7 @@ sys.path[:0] = [str(RUNTIME), str(RUNTIME.parents[1] / "last30days" / "scripts")
 from last30days import resolve_requested_sources
 from lib import env, pipeline, schema, source_capture
 
+from contributions import merge_observations
 import tita_reddit
 
 DECODERS = {"reddit": tita_reddit.decode}
@@ -86,8 +87,7 @@ def main(argv=None):
             return
         for record in decoder(event, payload, context):
             old = records.get(record.id)
-            if old is None or (old.partial, -len(old.original_text)) > (record.partial, -len(record.original_text)):
-                records[record.id] = record
+            records[record.id] = record if old is None else merge_observations(old, record)
 
     with source_capture.observe(capture):
         report = pipeline.run(topic=subject, config=config, depth="default",
