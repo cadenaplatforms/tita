@@ -178,3 +178,30 @@ def test_html_words_and_headline_only_quote_retain_their_evidence(monkeypatch):
         grounding.brave_search("Acme", ("2026-11-01", "2026-12-01"), "dummy")
     assert {r.original_text for r in rows if r.contribution_type == "reported_quote"} == {"Bien<3\n así", "Sí,"}
     assert all("privateData" not in repr(r) and r.partial for r in rows)
+
+
+def test_retailer_and_manufacturer_runs_treat_the_same_reviews_differently(monkeypatch, tmp_path):
+    import json
+    from types import SimpleNamespace
+    from lib import env, pipeline
+
+    def search(**kwargs):
+        product = {"asin": "B00TEST123", "url": "https://www.amazon.com/dp/B00TEST123",
+                   "name": "Bento XL", "brand": "Acme", "num_ratings": 700}
+        reviews = [{"review_id": "RONE", "review_text": "The battery lasts all day."},
+                   {"review_id": "RTWO", "review_text": "Amazon handled the refund quickly."}]
+        response = {"records": [dict(r, author_name="Sol", review_posted_date="November 20, 2026")
+                                for r in reviews]}
+        amazon.enrich_with_reviews([product], fetcher=lambda url: response)
+        return SimpleNamespace(range_from="2026-11-01", range_to="2026-12-01", source_status={})
+
+    monkeypatch.setattr(pipeline, "run", search)
+    monkeypatch.setattr(env, "get_config", lambda: {})
+    for subject in ("Amazon", "Acme"):
+        tita.main([subject, "--save-dir", str(tmp_path / subject)])
+    def archive_ids(subject):
+        archive, = (tmp_path / subject).rglob("archive.jsonl")
+        return {json.loads(line)["id"] for line in archive.read_text().splitlines()}
+
+    assert archive_ids("Amazon") == {"amazon:RTWO"}
+    assert "amazon:RONE" in archive_ids("Acme")
