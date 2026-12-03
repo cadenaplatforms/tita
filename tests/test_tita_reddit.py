@@ -113,5 +113,3 @@ def test_search_comments_wait_for_public_visibility_and_keep_paragraphs():
     assert all("unixporn" in row.source_url for row in records)
     assert all(row.partial for row in records)
     assert any(row.metadata.get("source_html") for row in records if row.contribution_type == "comment")
-
-

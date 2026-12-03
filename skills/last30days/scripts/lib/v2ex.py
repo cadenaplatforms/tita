@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any
 
-from . import http, log, signals
+from . import http, log, signals, source_capture
 from .relevance import token_overlap_relevance
 
 SEARCH_URL = "https://www.sov2ex.com/api/search"
@@ -129,6 +129,7 @@ def search_v2ex(
         source = hit.get("_source") if isinstance(hit, dict) else None
         if not isinstance(source, dict) or source.get("id") is None:
             continue
+        source_capture.emit("v2ex", "topic", source)
         if source["id"] in seen:
             continue
         if token_overlap_relevance(topic or query, _topic_text(source)) < SEARCH_RELEVANCE_FLOOR:
@@ -187,8 +188,10 @@ def _fetch_replies(topic_id: str, op: str, deadline: float | None = None) -> tup
         if not isinstance(rows, list):
             raise ValueError(f"unexpected V2EX response shape: {type(rows).__name__}")
     except Exception as exc:
+        source_capture.emit("v2ex", "gap", "Some topic replies could not be retrieved.")
         _log(f"replies failed for topic {topic_id}: {exc}")
         return None
+    source_capture.emit("v2ex", "replies", rows, topic_id=topic_id)
     direct: list[dict[str, Any]] = []
     mentions: list[dict[str, Any]] = []
     for row in rows:

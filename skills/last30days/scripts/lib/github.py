@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from http.client import HTTPException
 from typing import Any, Callable, Dict, List, Optional
 
-from . import dates, env, http, log, schema
+from . import dates, env, http, log, schema, source_capture
 from .query import extract_core_subject
 from .relevance import token_overlap_relevance
 
@@ -127,6 +127,14 @@ def _fetch_json(
         _log(f"JSON decode error: {e}")
         _note(f"invalid JSON: {e}")
         return None
+
+
+def _fetch_public_issue_search(url: str, **kwargs):
+    """Only use for the adapter's is:public issue/PR queries."""
+    data = _fetch_json(url, **kwargs)
+    if isinstance(data, dict):
+        source_capture.emit("github", "issues", data.get("items"))
+    return data
 
 
 def _parse_repo_from_url(html_url: str) -> str:
@@ -418,7 +426,7 @@ def search_github(
             "per_page": str(min(count, 100)),
         }
         url = f"{SEARCH_URL}?{urllib.parse.urlencode(params)}"
-        return _fetch_json(url, token=resolved_token, timeout=req_timeout,
+        return _fetch_public_issue_search(url, token=resolved_token, timeout=req_timeout,
                            failure_out=fetch_failures)
 
     fetch_failures: List[str] = []
@@ -713,6 +721,8 @@ def _fetch_item_comments(
     api_url = f"https://api.github.com/repos/{path}/comments?per_page=100"
 
     data = _fetch_json(api_url, timeout=timeout)
+    if data is None:
+        source_capture.emit("github", "gap", "Some public issue comments could not be retrieved.")
     if not data or not isinstance(data, list):
         return []
 
@@ -721,8 +731,6 @@ def _fetch_item_comments(
         if not isinstance(c, dict):
             continue
         user = c.get("user")
-        if _is_bot_user(user):
-            continue
         created = _parse_date(c.get("created_at"))
         if as_of:
             if not created or created > as_of:
@@ -732,6 +740,9 @@ def _fetch_item_comments(
                 updated = _parse_date(c["updated_at"])
                 if not updated or updated > as_of:
                     continue
+        source_capture.emit("github", "comment", c, issue_url=issue_url)
+        if _is_bot_user(user):
+            continue
         body = c.get("body") or ""
         excerpt = body[:300] + "..." if len(body) > 300 else body
         reactions = c.get("reactions", {})
@@ -842,6 +853,7 @@ def _fetch_latest_releases(
             published = dates.parse_date(row.get("published_at"))
             if not published or published.date().isoformat() > cutoff:
                 continue
+            source_capture.emit("github", "release", row)
             tag = row.get("tag_name") or ""
             releases.append((published, {
                 "tag": tag, "name": row.get("name") or tag, "date": published.date().isoformat(),
@@ -894,7 +906,7 @@ def _fetch_top_issues(
         issue_query += f" created:<={as_of}"
     feat_q = urllib.parse.quote(f"{issue_query} label:enhancement")
     feat_url = f"{SEARCH_URL}?q={feat_q}&sort=reactions&order=desc&per_page=1"
-    feat_data = _fetch_json(feat_url, token=token, timeout=10, failure_out=failure_out)
+    feat_data = _fetch_public_issue_search(feat_url, token=token, timeout=10, failure_out=failure_out)
     if feat_data and feat_data.get("items"):
         item = feat_data["items"][0]
         result["top_feature_request"] = {
@@ -907,7 +919,7 @@ def _fetch_top_issues(
         # No enhancement label; fall back to top issue by reactions
         fallback_q = urllib.parse.quote(issue_query)
         fallback_url = f"{SEARCH_URL}?q={fallback_q}&sort=reactions&order=desc&per_page=1"
-        fallback_data = _fetch_json(fallback_url, token=token, timeout=10, failure_out=failure_out)
+        fallback_data = _fetch_public_issue_search(fallback_url, token=token, timeout=10, failure_out=failure_out)
         if fallback_data and fallback_data.get("items"):
             item = fallback_data["items"][0]
             result["top_feature_request"] = {
@@ -920,7 +932,7 @@ def _fetch_top_issues(
     # Top complaint: most-discussed open issue (by comments)
     bug_q = urllib.parse.quote(issue_query)
     bug_url = f"{SEARCH_URL}?q={bug_q}&sort=comments&order=desc&per_page=1"
-    bug_data = _fetch_json(bug_url, token=token, timeout=10, failure_out=failure_out)
+    bug_data = _fetch_public_issue_search(bug_url, token=token, timeout=10, failure_out=failure_out)
     if bug_data and bug_data.get("items"):
         item = bug_data["items"][0]
         result["top_complaint"] = {
@@ -1065,8 +1077,8 @@ def search_github_person(
     total_url = f"{SEARCH_URL}?q={total_q}&per_page=1"
     merged_url = f"{SEARCH_URL}?q={merged_q}&sort=reactions&order=desc&per_page=100"
 
-    total_data = _fetch_json(total_url, token=resolved_token, timeout=20)
-    merged_data = _fetch_json(merged_url, token=resolved_token, timeout=20)
+    total_data = _fetch_public_issue_search(total_url, token=resolved_token, timeout=20)
+    merged_data = _fetch_public_issue_search(merged_url, token=resolved_token, timeout=20)
 
     total_prs = total_data.get("total_count", 0) if total_data else 0
     merged_count = merged_data.get("total_count", 0) if merged_data else 0
@@ -1090,7 +1102,7 @@ def search_github_person(
         return []
 
     open_q = urllib.parse.quote(f"{author_query} is:open")
-    open_data = _fetch_json(f"{SEARCH_URL}?q={open_q}&per_page=1", token=resolved_token, timeout=20)
+    open_data = _fetch_public_issue_search(f"{SEARCH_URL}?q={open_q}&per_page=1", token=resolved_token, timeout=20)
     open_count = (
         open_data.get("total_count")
         if isinstance(open_data, dict) and not open_data.get("incomplete_results")
