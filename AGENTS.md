@@ -1,6 +1,6 @@
 # Tita
 
-Tita is Cadena’s fork of last30days. Its research question is “What are people saying about this person, company, or other entity?” When designing adaptations, distinguish the subject’s own statements from what others say about the subject. The current runtime is the inherited `/last30days` skill.
+Tita is Cadena’s fork of last30days. Its research question is “What are people saying about this person, company, or other entity?” When designing adaptations, distinguish the subject’s own statements from what others say about the subject. For `/tita` runs, follow `skills/tita/SKILL.md` to save the conversation brief and contribution archive. Use the inherited `/last30days` skill for general research.
 
 For ticket creation, triage, specs and implementation sub-issues, follow the [Tita issue tracker guide](agents/issue-tracker.md).
 
