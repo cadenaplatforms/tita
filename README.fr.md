@@ -8,7 +8,7 @@
 
 Que dit-on d’une personne, d’une entreprise ou d’une autre entité depuis 30 jours ? Cette question est à l’origine de Tita, un fork de last30days. Par exemple, quand une entreprise annonce un changement de prix, nous voulons savoir comment ses clients en parlent avec leurs propres mots.
 
-Le nom rend hommage à la chanteuse argentine Tita Merello, interprète de la milonga *Se dice de mí*. Le fork utilise actuellement la compétence d’origine `/last30days`. Le parcours de recherche propre à Tita reste à développer.
+Le nom rend hommage à la chanteuse argentine Tita Merello, interprète de la milonga *Se dice de mí*. Lancez `/tita Acme` pour savoir ce qui se dit sur Acme depuis 30 jours. Tita enregistre une synthèse et une archive JSON Lines des propos originaux, y compris les réponses absentes de la synthèse. Pour une recherche générale, utilisez `/last30days`.
 
 <details>
 <summary>Guide original de last30days</summary>
