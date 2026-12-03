@@ -2,6 +2,15 @@
 
 [English](README.md) | [Français](README.fr.md) | Deutsch | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [العربية](README.ar.md) | [فارسی](README.fa.md) | [Türkçe](README.tr.md) | [Tiếng Việt](README.vi.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
+## Tita
+
+Was sagen Menschen in den letzten 30 Tagen über eine Person, ein Unternehmen oder eine andere Organisation? Aus dieser Frage entstand Tita, ein Fork von last30days. Wenn etwa ein Unternehmen seine Preise ändert, interessiert uns, wie die Kundschaft die Änderung in eigenen Worten beschreibt.
+
+Namensgeberin ist die argentinische Sängerin Tita Merello, die die Milonga *Se dice de mí* sang. Der Fork verwendet derzeit den ursprünglichen Skill `/last30days`. Der eigene Rechercheablauf für Tita ist geplant.
+
+<details>
+<summary>Originalanleitung für last30days</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days - the #1 agentic social search engine that searches people, not editors" />
 </p>
@@ -393,3 +402,5 @@ Standardmäßig läuft das Tool vollständig auf deinem Rechner — keine Daten 
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>

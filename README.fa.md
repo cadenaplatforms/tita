@@ -2,6 +2,15 @@
 
 [English](README.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [العربية](README.ar.md) | فارسی | [Türkçe](README.tr.md) | [Tiếng Việt](README.vi.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
+## Tita
+
+مردم در ۳۰ روز گذشته دربارهٔ یک فرد، شرکت یا نهاد دیگر چه گفته‌اند؟ Tita شاخه‌ای از last30days است که با این پرسش شکل گرفت. مثلاً وقتی شرکتی از تغییر قیمت خبر می‌دهد، می‌خواهیم واکنش مشتریان را از زبان خودشان بشنویم.
+
+نام پروژه از تیتا مرلو، خوانندهٔ آرژانتینی میلُونگای *Se dice de mí*، گرفته شده است. این شاخه فعلاً از مهارت اصلی `/last30days` استفاده می‌کند. روند پژوهشی ویژهٔ Tita در برنامهٔ توسعه است.
+
+<details>
+<summary>راهنمای اصلی last30days</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days - برترین موتور جستجوی اجتماعی ایجنتی که بر اساس مردم جستجو می‌کند، نه ویراستاران" />
 </p>
@@ -388,3 +397,5 @@ skills/last30days/scripts/setup-keychain.sh --delete XAI_API_KEY
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>

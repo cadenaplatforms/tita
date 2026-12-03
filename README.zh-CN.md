@@ -2,6 +2,15 @@
 
 [English](README.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | 简体中文 | [العربية](README.ar.md) | [فارسی](README.fa.md) | [Türkçe](README.tr.md) | [Tiếng Việt](README.vi.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
+## Tita
+
+过去 30 天里，人们如何谈论某个人、某家公司或其他实体？Tita 是围绕这个问题创建的 last30days 分支。例如，当一家公司宣布调价时，我们想听听顾客自己怎么说。
+
+项目以阿根廷歌手 Tita Merello 命名，她曾演唱米隆加歌曲《Se dice de mí》。目前这个分支沿用原有的 `/last30days` 技能，Tita 专属的研究流程有待开发。
+
+<details>
+<summary>last30days 原版指南</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days——排名第一的智能体社交搜索引擎，搜索真实用户而非编辑内容" />
 </p>
@@ -391,3 +400,5 @@ skills/last30days/scripts/setup-keychain.sh --delete XAI_API_KEY
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>

@@ -1,4 +1,8 @@
-# last30days Skill
+# Tita
+
+Tita is Cadena’s fork of last30days. Its research question is “What are people saying about this person, company, or other entity?” When designing adaptations, distinguish the subject’s own statements from what others say about the subject. The current runtime is the inherited `/last30days` skill.
+
+## Inherited skill
 
 Agent Skills package for researching any topic across Reddit, X, YouTube, and web. Installable across Claude Code (most common host), Codex, Cursor, GitHub Copilot, Gemini CLI, Grok (xAI), and 50+ other [Agent Skills](https://agentskills.io) hosts. Python scripts with multi-source search aggregation.
 
@@ -63,7 +67,7 @@ Agents open most PRs. Follow this so `CHANGELOG.md` stops conflicting and versio
 ## Rules
 - `lib/__init__.py` must be bare package marker (comment only, NO eager imports)
 - One-time setup: `npx skills add . -g -y` copies the skill into `~/.agents/skills/<name>/` (real directory) and, for harnesses that support symlinked skill dirs, drops a per-host symlink pointing at that copy. **Working-tree edits do NOT propagate automatically** — the `~/.agents/skills/<name>/` copy is frozen at install time. To sync after edits, re-run `npx skills add . -g -y`. For live-edit on a dev machine, move that real directory to a backup outside `~/.agents/skills/` first, then create the working-tree symlink: `ln -sfn "$PWD/skills/last30days" ~/.agents/skills/last30days` (run from the repo root). `ln -sfn` replaces an existing symlink but does not replace a real directory; with the install copy still present, it creates a link inside that directory and leaves the stale skill active.
-- Git remote: origin = public (`mvanhorn/last30days-skill`)
+- Git remotes: `origin` points to `cadenaplatforms/tita`. Use `upstream` for `mvanhorn/last30days-skill`. Open Tita issues and pull requests in the fork.
 - Do not reduce `fail_under` in `pyproject.toml` (`[tool.coverage.report]`) without documenting why in the PR. The coverage gate is a floor meant to rise over time, not to be relaxed when new code is under-tested.
 - Every `lib/*.py` call to `log.source_log(...)` must pass `tty_only=False`. The default is `True`, which silently drops every line when stderr isn't a TTY (Claude Code, Codex, CI, captured output) — turning source observability into invisible failure. Enforced by `tests/test_source_log_visibility.py`.
 - **CLI-gated optional sources** (Digg via `digg-pp-cli`, YouTube/TikTok/Instagram via `yt-dlp`) activate only when `shutil.which` resolves the binary on the **agent subprocess PATH** — not merely when the file exists on disk — except that a valid `LAST30DAYS_YOUTUBE_SSH_HOST` satisfies the `yt-dlp` availability check without a local `yt-dlp` binary (routing yt-dlp over SSH to the remote host, which must have `yt-dlp` on its non-interactive `PATH`). First-run setup installs Digg through `@mvanhorn/printing-press-library` (default `$HOME/.local/bin`); Hermes/OpenClaw gateways often need that directory on PATH. Setup must distinguish PATH-visible installs from off-PATH binaries and must not claim "now active" unless the engine gate would pass. See `docs/solutions/integration-issues/digg-cli-agent-path-setup-wizard.md`.
@@ -110,10 +114,10 @@ When a new config concept lands in `SKILL.md` or `AGENTS.md`, mirror the user-fa
 
 The repo doubles as a native Grok Build plugin via `.grok-plugin/plugin.json` + `.grok-plugin/marketplace.json`. Grok also reads `.claude-plugin/*` for compatibility; the native pair is the first-class lane and what an official xAI marketplace listing points at. The self-hosted catalog uses a bare Git URL source (`{"source":"url","url":"https://github.com/mvanhorn/last30days-skill.git"}`) so `grok plugin marketplace add mvanhorn/last30days-skill` tracks HEAD — not a self-referential local `path: "."` (Grok does not enumerate those). Version lockstep with Claude/Codex/Gemini manifests is enforced by `tests/test_plugin_contract.py`. Validate with `grok plugin validate .`.
 
-## Submitting to the xAI plugin marketplace
+## Upstream xAI plugin marketplace submission
 
 Listing in xAI's official catalog (`xai-org/plugin-marketplace`) is a post-merge outbound PR to *their* repo that pins a full 40-char commit SHA — unlike our own `.grok-plugin/marketplace.json`, which uses a bare URL source and tracks HEAD. Step-by-step procedure: `docs/reference/xai-marketplace-submission.md`.
 
-## Beta channel
+## Upstream beta channel
 
-Experimental changes get tested on `mvanhorn/last30days-skill-private`, which installs as a parallel `/last30days-beta` slash command. Beta-only changes never ship to public without a review PR here. Workflow guide (and the plan that established this setup) lives at `BETA.md` in the private repo.
+Experimental changes get tested on `mvanhorn/last30days-skill-private`, which installs as a parallel `/last30days-beta` slash command. Beta-only changes never ship to public without a review PR in the upstream public repository. Workflow guide (and the plan that established this setup) lives at `BETA.md` in the private repo.

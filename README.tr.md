@@ -2,6 +2,15 @@
 
 [English](README.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [العربية](README.ar.md) | [فارسی](README.fa.md) | Türkçe | [Tiếng Việt](README.vi.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
+## Tita
+
+Son 30 günde insanlar bir kişi, şirket ya da başka bir kuruluş hakkında neler söyledi? Tita, bu sorudan yola çıkan bir last30days çatalıdır. Örneğin bir şirket fiyat değişikliği duyurduğunda müşterilerin bu değişikliği kendi sözleriyle nasıl anlattığını duymak istiyoruz.
+
+Adını *Se dice de mí* adlı milongayı seslendiren Arjantinli şarkıcı Tita Merello’dan alır. Şu anda özgün `/last30days` becerisi kullanılmaktadır. Tita’ya özgü araştırma akışı ileride geliştirilecektir.
+
+<details>
+<summary>Özgün last30days kılavuzu</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days - the #1 agentic social search engine that searches people, not editors" />
 </p>
@@ -392,3 +401,5 @@ Beceri varsayılan olarak tamamen bilgisayarınızda çalışır; çağırdığ�
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>

@@ -2,6 +2,15 @@
 
 [English](README.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [简体中文](README.zh-CN.md) | [العربية](README.ar.md) | [فارسی](README.fa.md) | [Türkçe](README.tr.md) | [Tiếng Việt](README.vi.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
+## Tita
+
+ある人物や企業、団体について、この30日間に人々は何を語ってきたのか。Tita はこの問いから生まれた last30days のフォークです。たとえば企業が価格改定を発表したとき、利用者自身の言葉でその反応を知ることを目指しています。
+
+名前の由来は、ミロンガ『Se dice de mí』を歌ったアルゼンチンの歌手ティタ・メレジョです。現在は元の `/last30days` スキルが動作します。Tita 独自の調査手順は今後開発する予定です。
+
+<details>
+<summary>last30days オリジナルガイド</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days - the #1 agentic social search engine that searches people, not editors" />
 </p>
@@ -392,3 +401,5 @@ PRの出し方は [CONTRIBUTING.md](CONTRIBUTING.md)、コミュニティの貢�
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>

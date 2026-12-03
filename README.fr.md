@@ -2,6 +2,15 @@
 
 [English](README.md) | Français | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [العربية](README.ar.md) | [فارسی](README.fa.md) | [Türkçe](README.tr.md) | [Tiếng Việt](README.vi.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
+## Tita
+
+Que dit-on d’une personne, d’une entreprise ou d’une autre entité depuis 30 jours ? Cette question est à l’origine de Tita, un fork de last30days. Par exemple, quand une entreprise annonce un changement de prix, nous voulons savoir comment ses clients en parlent avec leurs propres mots.
+
+Le nom rend hommage à la chanteuse argentine Tita Merello, interprète de la milonga *Se dice de mí*. Le fork utilise actuellement la compétence d’origine `/last30days`. Le parcours de recherche propre à Tita reste à développer.
+
+<details>
+<summary>Guide original de last30days</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days - the #1 agentic social search engine that searches people, not editors" />
 </p>
@@ -393,3 +402,5 @@ Par défaut, l'outil fonctionne entièrement sur votre machine — aucune donné
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>

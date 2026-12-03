@@ -2,6 +2,15 @@
 
 [English](README.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [العربية](README.ar.md) | [فارسی](README.fa.md) | [Türkçe](README.tr.md) | [Tiếng Việt](README.vi.md) | Русский | [Українська](README.uk.md)
 
+## Tita
+
+Что люди говорили о человеке, компании или другой организации за последние 30 дней? Из этого вопроса вырос проект Tita, форк last30days. Например, когда компания объявляет об изменении цен, нам интересно, как сами клиенты описывают это изменение.
+
+Проект назван в честь аргентинской певицы Титы Мерельо, исполнившей милонгу *Se dice de mí*. Пока в форке работает исходный навык `/last30days`. Собственный исследовательский процесс Tita ещё предстоит разработать.
+
+<details>
+<summary>Исходное руководство last30days</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days: агентный социальный поисковик № 1, который ищет у людей, а не у редакторов" />
 </p>
@@ -392,3 +401,5 @@ skills/last30days/scripts/setup-keychain.sh --delete XAI_API_KEY
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>

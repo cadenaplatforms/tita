@@ -2,6 +2,15 @@
 
 [English](README.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | العربية | [فارسی](README.fa.md) | [Türkçe](README.tr.md) | [Tiếng Việt](README.vi.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
+## Tita
+
+ماذا قال الناس عن شخص أو شركة أو جهة أخرى خلال الأيام الثلاثين الماضية؟ من هذا السؤال نشأ مشروع Tita، وهو تفرّع من last30days. فعندما تعلن شركة عن تغيير أسعارها مثلًا، نريد أن نعرف كيف يصف عملاؤها هذا التغيير بكلماتهم.
+
+يحمل المشروع اسم المغنية الأرجنتينية تيتا ميريو التي غنّت الميلونغا *Se dice de mí*. يستخدم المشروع حاليًا المهارة الأصلية `/last30days`، ومن المخطط تطوير مسار بحث خاص به.
+
+<details>
+<summary>الدليل الأصلي لمشروع last30days</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days: محرك البحث الاجتماعي الوكيل رقم 1 الذي يبحث في أحاديث الناس وتفاعلهم" />
 </p>
@@ -405,3 +414,5 @@ skills/last30days/scripts/setup-keychain.sh --delete XAI_API_KEY
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>

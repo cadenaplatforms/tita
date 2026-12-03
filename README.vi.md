@@ -2,6 +2,15 @@
 
 [English](README.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [العربية](README.ar.md) | [فارسی](README.fa.md) | [Türkçe](README.tr.md) | Tiếng Việt | [Русский](README.ru.md) | [Українська](README.uk.md)
 
+## Tita
+
+Trong 30 ngày qua, mọi người đã nói gì về một cá nhân, công ty hay tổ chức khác? Tita là một bản fork của last30days xuất phát từ câu hỏi đó. Chẳng hạn, khi một công ty thông báo thay đổi giá, chúng tôi muốn nghe khách hàng mô tả thay đổi ấy bằng chính lời của họ.
+
+Tên dự án lấy cảm hứng từ ca sĩ Argentina Tita Merello, người đã hát bản milonga *Se dice de mí*. Hiện tại bản fork dùng kỹ năng gốc `/last30days`. Quy trình nghiên cứu riêng cho Tita sẽ được phát triển sau.
+
+<details>
+<summary>Hướng dẫn gốc của last30days</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days - the #1 agentic social search engine that searches people, not editors" />
 </p>
@@ -392,3 +401,5 @@ Theo mặc định skill chạy hoàn toàn trên máy của bạn — không d�
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>

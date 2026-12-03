@@ -2,6 +2,15 @@
 
 English | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [العربية](README.ar.md) | [فارسی](README.fa.md) | [Türkçe](README.tr.md) | [Tiếng Việt](README.vi.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
+## Tita
+
+What have people been saying about a person, company, or other entity in the past 30 days? Tita is a fork of last30days built around that question. For example, after a company announces a price change, we want to hear how customers describe it in their own words.
+
+The name honors Argentine singer Tita Merello, who sang the milonga *Se dice de mí* (“What they say about me”). The fork currently runs the inherited `/last30days` skill. The Tita-specific research workflow is planned.
+
+<details>
+<summary>Upstream last30days guide</summary>
+
 <p align="center">
   <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days - the #1 agentic social search engine that searches people, not editors" />
 </p>
@@ -392,3 +401,5 @@ By default the skill runs entirely on your machine — no data leaves except to 
 ---
 
 **@slashlast30days** · [github.com/mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)
+
+</details>
