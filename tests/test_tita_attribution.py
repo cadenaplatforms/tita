@@ -284,3 +284,29 @@ def test_reprinted_and_explicitly_dated_quotes_keep_their_earlier_provenance(mon
     for quote in quotes.values():
         assert cite(quote, quote["original_text"]) != 0
     assert cite(rows[quotes["2026-11-12"]["parent_id"]], assessment) == 0
+
+
+def test_capitalized_roles_keep_the_named_speaker_and_origin(monkeypatch, tmp_path):
+    words = "Acme charged me twice."
+    rows = run_hn(monkeypatch, tmp_path, [
+        (81, "reporter", f'Customer Sol said: “{words}”'),
+        (82, "second", f'Sol said: “{words}”'),
+        (83, "paper", 'Spokesperson Jane Doe said: “Acme was on the agenda.”'),
+        (84, "clerk", 'Acme Spokesperson Jane Doe said: “We will refund Acme customers.”'),
+        (85, "observer", 'Jo Customer said: “Acme is on time.”'),
+    ])
+    quotes = [row for row in rows.values() if row["contribution_type"] == "reported_quote"]
+    repeated = [row for row in quotes if row["original_text"] == words]
+    assert len(repeated) == 2
+    assert {row["author"] for row in repeated} == {"Sol"}
+    assert len({row["metadata"]["attribution"]["origin_id"] for row in repeated}) == 1
+    assert {row["metadata"]["attribution"]["relationship"] for row in repeated} == {"reported", "repetition"}
+    by_parent = {row["parent_id"]: row for row in quotes}
+    assert by_parent["hackernews:81"]["metadata"]["attribution"]["role"] == "customer"
+    assert by_parent["hackernews:83"]["author"] == "Jane Doe"
+    assert by_parent["hackernews:83"]["metadata"]["attribution"]["role"] == "spokesperson"
+    assert by_parent["hackernews:83"]["metadata"]["attribution"]["affiliation"] is None
+    assert not by_parent["hackernews:83"]["metadata"].get("subject_voice")
+    assert by_parent["hackernews:84"]["author"] == "Jane Doe"
+    assert by_parent["hackernews:84"]["metadata"]["subject_voice"]
+    assert by_parent["hackernews:85"]["author"] == "Jo Customer"

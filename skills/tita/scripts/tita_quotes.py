@@ -7,11 +7,14 @@ QUOTED = re.compile(r'“([^“”]+)”|"([^"\n]+)"|«([^«»]+)»')
 _WORD = r"[A-ZÀ-ÖØ-Þ][^\W\d_]*(?:[-’'][^\W\d_]+)*"
 _NAME = rf"(?P<name>{_WORD}(?:[ \t]+{_WORD}){{0,3}})"
 REPORTING_VERB = r"(?:said|wrote|says|writes|told us|dijo|afirmó|escribió|disse|afirmou)"
-_BEFORE = re.compile(rf"(?<![\w’'-]){_NAME}\s+{REPORTING_VERB}\s*[:,]?\s*$")
-_ROLE = r"(?:customer|employee|spokesperson|representative|reporter|journalist)"
+_ROLE = r"(?i:customer|employee|spokesperson|representative|reporter|journalist)"
+# A title belongs to the introduction when a name follows it. Preserve role
+# words appearing as surnames ("Jo Customer") and similarly spelled names.
+_DESCRIPTION = rf"(?:(?:{_WORD}(?:['’]s)?[ \t]+){{0,4}}{_ROLE}[ \t]+)?"
+_BEFORE = re.compile(rf"(?<![\w’'-]){_DESCRIPTION}{_NAME}\s+{REPORTING_VERB}\s*[:,]?\s*$")
 _AFTER = re.compile(
-    rf"^\s*[,—-]?\s*(?:{REPORTING_VERB}\s+(?:(?:{_WORD}\s+)?{_ROLE}\s+)?"
-    rf"{_NAME}(?=\s*[,.;:!?—)]|$)|(?P<after>{_WORD}(?:[ \t]+{_WORD}){{0,3}})\s+{REPORTING_VERB}\b)"
+    rf"^\s*[,—-]?\s*(?:{REPORTING_VERB}\s+{_DESCRIPTION}{_NAME}(?=\s*[,.;:!?—)]|$)"
+    rf"|{_DESCRIPTION}(?P<after>{_WORD}(?:[ \t]+{_WORD}){{0,3}})\s+{REPORTING_VERB}\b)"
 )
 
 _UNNAMED = re.compile(rf"\b(?:(?:an?|the|one) (?:{_ROLE}|source|reader)|he|she|they)\s+{REPORTING_VERB}\s*[:,]?\s*$", re.I)
@@ -28,10 +31,6 @@ def introduction(text, quote):
     if before:
         speaker = before["name"]
         start, end = before.start(), quote.end()
-        # Include the role and organization introducing the speaker.
-        role = re.search(rf"(?:{_WORD}(?:[ ’'-]+{_WORD}){{0,4}}['’]?s? +)?{_ROLE} +$", text[:start])
-        if role:
-            start = role.start()
     else:
         speaker = after["name"] or after["after"]
         start, end = quote.start(), quote.end() + after.end()

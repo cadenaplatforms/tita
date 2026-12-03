@@ -16,13 +16,16 @@ def _role(record, subject, words, parent):
         for match in _QUOTED.finditer(parent.original_text):
             if record.original_text not in match.groups():
                 continue
-            before = parent.original_text[:match.start()]
-            suffix = parent.original_text[match.end():]
-            label = rf"(?<![\w-]){company}(?:['’]s)?\s+{title}\s+{name}\b"
-            evidence = (re.search(rf"{label}\s+{REPORTING_VERB}\s*[:,]?\s*$", before, re.I)
-                        or re.match(rf"^\s*[,—-]?\s*{REPORTING_VERB}\s+{label}", suffix, re.I))
+            intro = introduction(parent.original_text, match)
+            if not intro or intro[0] != record.author:
+                continue
+            label = rf"(?<![\w-])(?:(?P<company>{company})(?:['’]s)?\s+)?{title}\s+{name}\b"
+            # The spoken words themselves cannot supply their speaker's byline.
+            adjacent = (parent.original_text[intro[1]:match.start()]
+                        or parent.original_text[match.end():intro[2]])
+            evidence = re.search(label, adjacent, re.I)
             if evidence:
-                return evidence["role"].casefold(), subject, evidence[0].strip()
+                return evidence["role"].casefold(), subject if evidence["company"] else None, evidence[0]
     if (record.contribution_type == "review" and record.metadata.get("verified_purchase") is True
             and (record.metadata.get("brand") or "").casefold() == subject.casefold()):
         return "customer", subject, "verified purchase of the named brand"
@@ -222,7 +225,7 @@ def attribute(records, subject):
         if relation == "repetition":
             repeats[row.id] = ref
         role, affiliation, evidence = _role(row, subject, words, by_id.get(row.parent_id))
-        if role == "spokesperson":
+        if role == "spokesperson" and affiliation == subject:
             row.metadata["subject_voice"] = True
         row.metadata["attribution"] = {
             "speaker": _speaker(row), "speaker_key": keys[row.id], "role": role,
@@ -236,10 +239,12 @@ def attribute(records, subject):
         if row.contribution_type == "reported_quote" and target in by_id:
             source = row.metadata["attribution"]
             original = by_id[target].metadata["attribution"]
-            if source["role"] != "unknown" and original["role"] == "unknown":
+            if source["role"] != "unknown" and (
+                    original["role"] == "unknown" or
+                    (source["role"] == original["role"] and source["affiliation"] and not original["affiliation"])):
                 original.update(role=source["role"], affiliation=source["affiliation"],
                                 role_evidence=source["role_evidence"], role_source_id=row_id)
-                if source["role"] == "spokesperson":
+                if source["role"] == "spokesperson" and source["affiliation"] == subject:
                     by_id[target].metadata["subject_voice"] = True
     # Follow chains after every row has been annotated. Captures may arrive
     # before their quoted post or point into an incomplete/cyclic thread.

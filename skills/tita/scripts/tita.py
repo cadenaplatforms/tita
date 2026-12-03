@@ -55,11 +55,15 @@ def record_browser_coverage(config, requested_sources, report, gaps):
     if env.x_policy(config).official_only or (config.get("FROM_BROWSER") or "").strip().lower() == "off":
         return
     missing = {}
-    if env.cookie_extraction_browsers(config):
-        if env.x_backend_pin(config) in {"", "bird"}:
-            missing["x"] = "The configured browser session was not used for X."
-        if not env.is_truthsocial_available(config):
-            missing["truthsocial"] = "The configured browser session was not used for Truth Social."
+    browser_selected = bool(env.cookie_extraction_browsers(config))
+    # The X sidecar is separately configurable even with FROM_BROWSER unset.
+    # Coverage needs only that declaration and the user's access policy.
+    sidecar_selected = ((config.get("AGENTCOOKIE") or "").strip().lower() == "on"
+                        and not env.cookie_access_denied(config))
+    if (browser_selected or sidecar_selected) and env.x_backend_pin(config) in {"", "bird"}:
+        missing["x"] = "The configured browser session was not used for X."
+    if browser_selected and not env.is_truthsocial_available(config):
+        missing["truthsocial"] = "The configured browser session was not used for Truth Social."
     if env.reddit_consent_state(config) == "granted" and config.get(env.REDDIT_FROM_BROWSER_VAR):
         missing["reddit"] = "The configured Reddit browser session was not used."
     excluded = env.exclude_sources(config)

@@ -74,3 +74,27 @@ def test_default_public_run_documents_configured_browser_only_coverage(monkeypat
         assert "(not checked)" in line and "browser session" in line
     reddit, = [line for line in brief.splitlines() if line.startswith("- reddit —")]
     assert "browser session" in reddit and "(not checked)" not in reddit
+
+
+def test_declared_x_sidecar_coverage_respects_selection_refusals_and_host(monkeypatch, tmp_path):
+    # Only the public config declaration is available. The sidecar is not installed.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("LAST30DAYS_CONFIG_DIR", str(tmp_path / "config"))
+    for i, (extra, expected) in enumerate([
+        ({}, True),
+        ({"FROM_BROWSER": "off"}, False),
+        ({"BROWSER_CONSENT": "false"}, False),
+        ({"EXCLUDE_SOURCES": ",".join(pipeline.KNOWN_SEARCH_SOURCES)}, False),
+        ({"LAST30DAYS_HOST": "grok-bot"}, False),
+        ({"LAST30DAYS_X_BACKEND": "xapi"}, False),
+    ]):
+        config = {"AGENTCOOKIE": "on", "LAST30DAYS_X_BACKEND": "bird",
+                  "EXCLUDE_SOURCES": ",".join(set(pipeline.KNOWN_SEARCH_SOURCES) - {"x"}), **extra}
+        monkeypatch.setattr(env, "get_config", lambda: config.copy())
+        directory = tmp_path / str(i)
+        assert tita.main(["Acme", "--save-dir", str(directory), "--as-of", "2026-11-30"]) == 0
+        brief = next(directory.rglob("brief.md")).read_text()
+        assert ("browser session was not used for X" in brief) is expected
+        if expected:
+            assert "(not checked)" in brief and "truthsocial" not in brief
