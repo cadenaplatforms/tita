@@ -12,10 +12,11 @@ from uuid import uuid4
 RUNTIME = Path(__file__).resolve().parent
 sys.path[:0] = [str(RUNTIME), str(RUNTIME.parents[1] / "last30days" / "scripts")]
 from last30days import resolve_requested_sources
-from lib import dates, env, pipeline, schema, source_capture, x_envelope
+from lib import dates, env, person, pipeline, schema, source_capture, x_envelope
 
 from contributions import merge_observations
 from tita_attribution import attribute
+import tita_admission
 import tita_forums
 import tita_reddit
 import tita_social
@@ -31,7 +32,7 @@ def render_brief(subject, report, records):
         pair[1].contribution_type == "post", -(pair[1].score or 0), pair[1].id))
     quoted = 0
     for number, record in observations:
-        if not record.author or not record.source_url:
+        if record.metadata.get("window_role") == "context" or not record.author or not record.source_url:
             continue
         lines += [f"**{record.author}** wrote “{record.original_text}”",
                   f"[{record.id}](archive.jsonl#L{number}) · [Source]({record.source_url})", ""]
@@ -69,6 +70,12 @@ def main(argv=None):
     parser.add_argument("--save-dir", help="Parent directory for this run’s two outputs")
     parser.add_argument("--as-of", help="End of the research window (YYYY-MM-DD)")
     parser.add_argument("--x-posts", help="Validated public posts supplied by a host X lane")
+    parser.add_argument("--person", action="store_true", help="Use the person identity gate")
+    parser.add_argument("--identity-anchor", action="append", default=[], metavar="NAME",
+                        help="A distinguishing organization, project or domain (repeatable)")
+    parser.add_argument("--subject-account", action="append", default=[], metavar="PLATFORM:ACCOUNT",
+                        type=tita_admission.subject_account,
+                        help="Confirmed public handle or native account ID (repeatable)")
     args = parser.parse_args(argv)
     subject = args.subject.strip()
     if not subject:
@@ -82,6 +89,11 @@ def main(argv=None):
     # The inherited engine can automatically attach a local document corpus.
     # Tita researches public contributions, even when private research is configured.
     config["EXCLUDE_SOURCES"] = ",".join(sorted(env.exclude_sources(config) | {"corpus"}))
+    if args.person:
+        identity = person.PersonContext(full_name=subject)
+        for anchor in args.identity_anchor:
+            identity.add_anchor(anchor)
+        config["_person"] = identity
     requested_sources = resolve_requested_sources(None, config)
 
     def capture(platform, event, payload, context):
@@ -105,12 +117,15 @@ def main(argv=None):
                 parser.error(str(exc))
         report = pipeline.run(topic=subject, config=config, depth="default",
                               requested_sources=requested_sources, as_of_date=args.as_of, x_posts=x_posts)
+    admitted = tita_admission.admit(subject, report, records, gaps,
+                                    anchors=args.identity_anchor, person=args.person,
+                                    accounts=args.subject_account)
     for platform, reasons in gaps.items():
         status = report.source_status.setdefault(platform, schema.SourceOutcome(platform, schema.PARTIAL))
         if status.state in {"ok", schema.NO_RESULTS}:
             status.state = schema.PARTIAL
         status.detail = " ".join(filter(None, [status.detail, *sorted(reasons)]))
-    dest = save_outputs(Path(directory), subject, report, sorted(records.values(), key=lambda r: r.id))
+    dest = save_outputs(Path(directory), subject, report, admitted)
     print(dest / "brief.md")
     print(dest / "archive.jsonl")
     return 0

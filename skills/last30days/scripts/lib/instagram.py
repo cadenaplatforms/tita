@@ -371,7 +371,23 @@ def _user_reels(
         else item
         for item in raw_items
     ]
-    source_capture.emit("instagram", "videos", reels)
+    return _capture_reels(reels)
+
+
+def _public_capture_media(media: dict) -> bool:
+    """During a public archive run, omit reels explicitly marked private."""
+    if source_capture.active():
+        owner = media.get("owner") or media.get("user") or {}
+        if media.get("is_private") is True or (isinstance(owner, dict) and owner.get("is_private") is True):
+            source_capture.emit("instagram", "gap", "A reel was restricted to its followers.")
+            return False
+    return True
+
+
+def _capture_reels(reels):
+    if source_capture.active():
+        reels = [row for row in reels if isinstance(row, dict) and _public_capture_media(row)]
+        source_capture.emit("instagram", "videos", reels)
     return reels
 
 
@@ -385,7 +401,7 @@ def _normalize_google_post(
     if not isinstance(data, dict):
         return None
     media = data.get("xdt_shortcode_media")
-    if not isinstance(media, dict):
+    if not isinstance(media, dict) or not _public_capture_media(media):
         return None
 
     for field in ("edge_media_to_parent_comment", "edge_media_to_comment"):
@@ -701,7 +717,7 @@ def search_instagram(
         return {"items": [], "error": detail,
                 "_error_state": min(states, key=lambda state: health.FAILURE_SPECIFICITY.get(state, 9))}
 
-    source_capture.emit("instagram", "videos", raw_items)
+    raw_items = _capture_reels(raw_items)
 
     # Limit to configured count
     raw_items = raw_items[:config["results_per_page"]]

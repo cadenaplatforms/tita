@@ -280,4 +280,3 @@ def digg(event, payload, context):
 
 DECODERS = {"hackernews": hackernews, "github": github, "devto": devto, "v2ex": v2ex,
             "juejin": juejin, "digg": digg}
-
