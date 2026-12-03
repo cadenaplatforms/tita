@@ -26,7 +26,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from . import health, http, log
+from . import health, http, log, source_capture
 from .relevance import token_overlap_relevance as _compute_relevance
 
 _API_BASE = "https://api.x.com/2"
@@ -232,6 +232,7 @@ def parse_v2_response(
     if not isinstance(data, list) or not data:
         return items
 
+    source_capture.emit("x", "v2", response)
     authors: Dict[str, str] = {}
     for user in (response.get("includes") or {}).get("users") or []:
         if isinstance(user, dict) and user.get("id") is not None:
@@ -552,6 +553,7 @@ def _search_pages(
                 truncated = True
                 break
             raise
+        source_capture.emit("x", "v2", response)
         page = response.get("data") or []
         if isinstance(page, list):
             data.extend(t for t in page if isinstance(t, dict))
@@ -603,6 +605,10 @@ def _run_search(
         "tweet.fields": "created_at,public_metrics,note_tweet,entities",
         "user.fields": "username",
     }
+    if source_capture.active():
+        params["expansions"] += ",referenced_tweets.id,referenced_tweets.id.author_id"
+        params["tweet.fields"] += ",referenced_tweets,conversation_id"
+        params["user.fields"] += ",protected"
     cancelled = cancel is not None and cancel.is_set()
     expired = deadline is not None and time.monotonic() >= deadline
     if cancelled or expired:

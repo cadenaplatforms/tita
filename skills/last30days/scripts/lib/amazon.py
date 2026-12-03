@@ -34,7 +34,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
-from . import brightdata, log
+from . import brightdata, log, source_capture
 from .relevance import token_overlap_relevance
 
 
@@ -647,10 +647,11 @@ def enrich_with_reviews(
                 if response.get("error"):
                     _log(f"review pull error for {asin}: {response['error']}")
                     continue
-                comments, stats = parse_reviews(response)
                 product = by_asin.get(asin)
                 if product is None:
                     continue
+                source_capture.emit("amazon", "reviews", response.get("records"), product=product)
+                comments, stats = parse_reviews(response)
                 product["top_comments"] = comments
                 product.update({k: v for k, v in stats.items() if v})
                 completed_count += 1

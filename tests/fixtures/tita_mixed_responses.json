@@ -1,0 +1,138 @@
+{
+  "GET api.x.com/2/tweets/search/all": {
+    "data": [
+      {
+        "id": "102",
+        "author_id": "2",
+        "text": "Con ese horario pierdo el último tren.",
+        "created_at": "2026-11-14T12:00:00Z",
+        "referenced_tweets": [
+          {
+            "type": "replied_to",
+            "id": "101"
+          }
+        ]
+      },
+      {
+        "id": "103",
+        "author_id": "3",
+        "text": "naaa, otra vez? …",
+        "created_at": "2026-11-16T12:00:00Z",
+        "note_tweet": {
+          "text": "naaa, otra vez? 😩\n  ¿y quienes salimos del cierre? Anoté el horario viejo al lado de la caja porque desde el muelle todavía se ve el cartel anterior. Si justo se retrasa el relevo, tengo que cruzar corriendo hasta el embarcadero con la mochila y la bici. ¿Ya avisaron en la parada de la otra orilla, o me entero recién cuando llegue?  "
+        },
+        "referenced_tweets": [
+          {
+            "type": "replied_to",
+            "id": "101"
+          }
+        ],
+        "public_metrics": {
+          "like_count": 0
+        }
+      },
+      {
+        "id": "104",
+        "author_id": "4",
+        "text": "“Con ese horario pierdo el último tren.”",
+        "created_at": "2026-11-17T12:00:00Z",
+        "referenced_tweets": [
+          {
+            "type": "quoted",
+            "id": "102"
+          }
+        ]
+      },
+      {
+        "id": "105",
+        "author_id": "5",
+        "text": "Northwind release their second album.",
+        "created_at": "2026-11-18T12:00:00Z"
+      },
+      {
+        "id": "106",
+        "author_id": "6",
+        "text": "Speaking of boats, my model yacht won the school art prize.",
+        "created_at": "2026-11-19T12:00:00Z",
+        "referenced_tweets": [
+          {
+            "type": "replied_to",
+            "id": "101"
+          }
+        ]
+      }
+    ],
+    "includes": {
+      "tweets": [
+        {
+          "id": "101",
+          "author_id": "1",
+          "text": "Northwind will move the last ferry to 20:00.",
+          "created_at": "2026-05-01T12:00:00Z",
+          "public_metrics": {
+            "like_count": 999999
+          }
+        }
+      ],
+      "users": [
+        {
+          "id": "1",
+          "username": "northwindferry"
+        },
+        {
+          "id": "2",
+          "username": "luz"
+        },
+        {
+          "id": "3",
+          "username": "sol"
+        },
+        {
+          "id": "4",
+          "username": "reprints"
+        },
+        {
+          "id": "5",
+          "username": "musicfan"
+        },
+        {
+          "id": "6",
+          "username": "artist"
+        }
+      ]
+    },
+    "meta": {
+      "result_count": 5
+    }
+  },
+  "GET hn.algolia.com/api/v1/search": {
+    "hits": [
+      {
+        "objectID": "201",
+        "title": "Ask HN: Northwind ferry commuters, how does the new schedule work for you?",
+        "story_text": "The earlier last ferry gets me home before my night shift.",
+        "author": "sam",
+        "created_at": "2026-11-15T12:00:00Z",
+        "created_at_i": 1794744000,
+        "points": 78,
+        "num_comments": 0
+      }
+    ]
+  },
+  "GET hn.algolia.com/api/v1/items/201": {
+    "id": 201,
+    "type": "story",
+    "title": "Ask HN: Northwind ferry commuters, how does the new schedule work for you?",
+    "text": "The earlier last ferry gets me home before my night shift.",
+    "author": "sam",
+    "created_at": "2026-11-15T12:00:00Z",
+    "children": []
+  },
+  "GET hacker-news.firebaseio.com/v0/item/201.json": {
+    "id": 201,
+    "kids": []
+  },
+  "GET www.wikidata.org/w/api.php": {
+    "search": []
+  }
+}

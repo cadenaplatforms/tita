@@ -10,7 +10,9 @@ Tita is Cadena’s fork of last30days. We want it to answer one question: **What
 
 We named the fork after Argentine singer Tita Merello, who sang the milonga *Se dice de mí* (“What they say about me”). The title puts our question in the first person. The illustration plays on it, too: Tita is at the microphone, but she’s listening to the people at the next table.
 
-The fork currently runs the inherited `/last30days` skill. The Tita-specific research workflow is planned.
+Run `/tita Acme` to see what people have said about Acme in the past 30 days. Tita saves a brief and a JSON Lines archive of the original remarks, including replies the brief leaves out. Use `/last30days` for general research.
+
+Install both skills from the fork with `npx skills add cadenaplatforms/tita`. Select `tita` and `last30days`.
 
 <details>
 <summary>Upstream last30days guide</summary>

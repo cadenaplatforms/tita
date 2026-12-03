@@ -8,7 +8,9 @@
 
 过去 30 天里，人们如何谈论某个人、某家公司或其他实体？Tita 是围绕这个问题创建的 last30days 分支。例如，当一家公司宣布调价时，我们想听听顾客自己怎么说。
 
-项目以阿根廷歌手 Tita Merello 命名，她曾演唱米隆加歌曲《Se dice de mí》。目前这个分支沿用原有的 `/last30days` 技能，Tita 专属的研究流程有待开发。
+项目以阿根廷歌手 Tita Merello 命名，她曾演唱米隆加歌曲《Se dice de mí》。运行 `/tita Acme` 可以查看过去 30 天里人们如何谈论 Acme。Tita 会保存一份简报和一份 JSON Lines 格式的发言原文档案，其中也包括简报未引用的回复。通用研究请使用 `/last30days`。
+
+运行 `npx skills add cadenaplatforms/tita`，选择 `tita` 和 `last30days`，即可从本仓库安装这两个技能。
 
 <details>
 <summary>last30days 原版指南</summary>

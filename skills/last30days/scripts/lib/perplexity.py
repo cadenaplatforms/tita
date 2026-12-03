@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urlparse
 
-from . import health, http, log, providers
+from . import health, http, log, providers, source_capture
 
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -522,6 +522,7 @@ def _extract_agent_citations(data: dict[str, Any]) -> list[dict[str, Any]]:
     citations: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
 
+    source_capture.emit("perplexity", "search", data.get("results"))
     for result in data.get("results") or []:
         if isinstance(result, dict):
             _append_citation(citations, seen_urls, result)
@@ -535,6 +536,7 @@ def _extract_agent_citations(data: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         item_type = item.get("type")
         if item_type == "search_results":
+            source_capture.emit("perplexity", "search", item.get("results"))
             for result in item.get("results") or []:
                 if isinstance(result, dict):
                     _append_citation(citations, seen_urls, result)
@@ -560,6 +562,7 @@ def _extract_openrouter_citations(
     citations: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
     search_results: dict[str, dict[str, Any]] = {}
+    source_capture.emit("perplexity", "search", data.get("search_results"))
     for result in data.get("search_results") or []:
         if not isinstance(result, dict):
             continue
@@ -827,6 +830,7 @@ def _search_api(
         results = []
 
     items: list[dict[str, Any]] = []
+    source_capture.emit("perplexity", "search", results)
     for index, result in enumerate(results):
         if not isinstance(result, dict):
             continue
@@ -942,6 +946,7 @@ def _agent_result(
             },
         )
 
+    source_capture.emit("perplexity", "gap", "Generated synthesis and citation labels supply no original speaker testimony.")
     _log(f"Got Agent API synthesis ({len(synthesis)} chars) with {len(citations)} citations")
     title_mode = "Deep Research" if deep else "Agent"
     items: list[dict[str, Any]] = [
@@ -1141,6 +1146,7 @@ def _openrouter_sonar_search(
             "usage": _usage(data),
         }
 
+    source_capture.emit("perplexity", "gap", "Generated synthesis and citation labels supply no original speaker testimony.")
     citations = _extract_openrouter_citations(data, choice)
     title_mode = "Deep Research" if deep else "Sonar"
     items: list[dict[str, Any]] = [

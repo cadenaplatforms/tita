@@ -24,7 +24,15 @@ This is a focused **configuration reference** maintained alongside the engine. T
 | Linux / macOS | `LAST30DAYS_MEMORY_DIR` defaults to `~/Documents/Last30Days/` | set `LAST30DAYS_MEMORY_DIR=/path` |
 | Windows | `LAST30DAYS_MEMORY_DIR` defaults to `C:\Users\<you>\Documents\Last30Days\` | set `LAST30DAYS_MEMORY_DIR=C:\path` |
 
-Each run produces one file per topic, slug-named:
+Install both skills from this repository in the same Harness skills directory to use `/tita <person or company>`. Tita creates a new run directory under the configured save location and prints paths to `brief.md` and `archive.jsonl`. A one-off `--save-dir` selects the parent directory. If saving is disabled, supply a destination for the two outputs. For scripting or replay, the Tita runner also accepts `--as-of YYYY-MM-DD` for the window end.
+
+Tita uses the configured public-source integrations and supplied API credentials. It can also accept public X posts from the host with `--x-posts`. Tita does not automatically read browser sessions for X, Truth Social, or Reddit. Its brief reports configured browser-only coverage gaps (including an X sidecar selected with `AGENTCOOKIE=on`) and any checks made through other sources, including Reddit’s public lanes. On Grok Bot the host exports `LAST30DAYS_HOST=grok-bot` on every run. With no host posts it omits the envelope and unsets `LAST30DAYS_X_HOST_LANE` so the official fallback can run.
+
+The Tita runner accepts `--person` for personal-name research and repeatable `--identity-anchor <name>` for a distinguishing employer, organization, project, or domain. Anchors can also distinguish companies with common names. A confirmed account can be supplied with repeatable `--subject-account platform:handle` (X, Reddit, GitHub, Bluesky, Truth Social, and StockTwits) or `--subject-account platform:id/native-id` (any platform providing a public account ID). For example, `--identity-anchor 'Northwind Freight'` distinguishes the intended person from others with the same name. The slash-command host obtains these values from the request or public identity evidence.
+
+For host review, `--prepare-review` stages candidates in a private temporary JSON file outside the save directory. Run `scripts/tita_review.py CAPTURE [DECISIONS.json]` from the installed Tita skill with corrections keyed by stable contribution ID; omitting the decisions file reads JSON from stdin. An empty object accepts the proposed set. The finalizer saves both files at the original destination and consumes the capture. Use `scripts/tita_review.py CAPTURE --discard` to cancel. A direct scripting run without `--prepare-review` saves its outputs immediately.
+
+Each `/last30days` run produces one file per topic, slug-named:
 `<slug>-raw[-suffix].md`. Same topic + same suffix on the same day overwrites; same topic + same suffix on different days appends a date stamp.
 
 ### Recommended `.env` entry
@@ -745,6 +753,8 @@ One accepted ticker gives the usual line, with the company named beside the tick
 `EXCLUDE_SOURCES=yahoo_finance`, `--mock`, and a missing `yahoo-finance-pp-cli` all mean no pair is checked and nothing is sent to Yahoo Finance. On a comparison run the flag applies to the main topic only; the other entities resolve as in step 3.
 
 ### `--x-posts` flag
+
+The Tita runner also accepts this flag. For `/tita <subject>`, the host must copy the public posting account’s exact words from the retrieved post into the envelope. A Tita envelope row may also include native `referenced_tweets` objects with a numeric `id` and a `type` of `replied_to`, `quoted`, or `retweeted`.
 
 `--x-posts <path>` hands the engine an X result the hosting model fetched itself (on Grok Bot, through the X for Grok Bot connector or the bot's built-in X tools); it replaces the engine's X fetch for that run and works on any host. The value is a file path only (inline JSON exits `2`): a regular `.json` file in the `last30days-x-posts/1` shape, never read from inside the config dir or a credential store.
 

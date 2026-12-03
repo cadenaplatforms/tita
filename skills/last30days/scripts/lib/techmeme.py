@@ -39,7 +39,7 @@ import re
 import shutil
 from typing import Any, Dict, List
 
-from . import health, log, subproc
+from . import health, log, source_capture, subproc
 from .relevance import token_overlap_relevance
 
 
@@ -272,6 +272,7 @@ def search_techmeme(
         cmd = _build_search_args(topic, from_date, to_date)
         response = _run_cli(cmd, timeout=SEARCH_TIMEOUT)
     records = response.get("results") or []
+    source_capture.emit("techmeme", "reporting", records)
     if isinstance(records, list):
         # Hard date window: drop records whose date falls outside the research
         # range; keep undated records (old binaries / unparseable markup).

@@ -35,7 +35,7 @@ from html import unescape
 from typing import Any, Callable
 from urllib.parse import quote, urlencode, urljoin, urlparse
 
-from . import dates, grounding, health, http, jobs_digest, jobs_story, jobs_teams, log
+from . import dates, grounding, health, http, jobs_digest, jobs_story, jobs_teams, log, source_capture
 from .job_boards import detect as board_detect
 from .job_boards import robots as board_robots
 
@@ -665,6 +665,8 @@ def search_jobs(
         budget.limit_discovery(None)
     # A caller that tries several companies on one budget says once, for all
     # of them, that none has a board (``log_no_board``).
+    if items:
+        source_capture.emit("jobs", "gap", "Job postings describe available roles. The listings alone supply no attributable commentary.")
     return items, _with_budget_outcome(items, artifact, budget, company, quiet=shared)
 
 
@@ -1541,6 +1543,8 @@ def search_board_url(
             tty_only=False,
         )
         return [], {}
+    if found[0]:
+        source_capture.emit("jobs", "gap", "Job postings describe available roles. The listings alone supply no attributable commentary.")
     return found
 
 

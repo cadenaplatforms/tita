@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from itertools import zip_longest
 from urllib.parse import urlparse
 
-from . import dates, env, fusion, http, parallel_mcp, proxy, public_host, relevance, schema, web_search_keyless
+from . import dates, env, fusion, http, parallel_mcp, proxy, public_host, relevance, schema, web_search_keyless, source_capture
 
 
 @dataclass(frozen=True)
@@ -79,6 +79,9 @@ def brave_search(
     )
     items = []
     web = _result_rows(data.get("web"))
+    if source_capture.active():
+        source_capture.emit("grounding", "search", web)
+        source_capture.emit("grounding", "search", _result_rows(data.get("news")))
     for i, r in enumerate(web if include_news else web[:count]):
         if not isinstance(r, dict) or not public_host.is_public_address_syntax(r.get("url")):
             continue
@@ -188,6 +191,7 @@ def exa_search(
         timeout=15,
         **limits,
     )
+    source_capture.emit("grounding", "search", data.get("results"))
     items = []
     for i, r in enumerate((data.get("results", []))[:count]):
         if not isinstance(r, dict):
@@ -268,6 +272,9 @@ def serper_search(
     )
     items = []
     organic = _result_rows(data.get("organic"))
+    if source_capture.active():
+        source_capture.emit("grounding", "search", organic)
+        source_capture.emit("grounding", "search", _result_rows(data.get("topStories")))
     for i, r in enumerate(organic if include_news else organic[:count]):
         if not isinstance(r, dict) or not public_host.is_public_address_syntax(r.get("link")):
             continue
@@ -314,6 +321,7 @@ def parallel_search(
         },
         timeout=15,
     )
+    source_capture.emit("grounding", "search", data.get("results"))
     items = []
     for i, r in enumerate((data.get("results", []))[:count]):
         if not isinstance(r, dict):

@@ -15,7 +15,7 @@ from contextvars import ContextVar
 from typing import Any
 from urllib.parse import urlparse
 
-from . import dates, http, usage
+from . import dates, http, usage, source_capture
 
 PARALLEL_MCP_URL = "https://search.parallel.ai/mcp"
 _PROTOCOL_VERSION = "2025-03-26"
@@ -698,7 +698,9 @@ def search(
     if tool_result.get("isError"):
         raise RuntimeError("Parallel MCP web_search reported an error")
     items = []
-    for row in _search_rows(tool_result):
+    rows = _search_rows(tool_result)
+    source_capture.emit("grounding", "search", rows)
+    for row in rows:
         if len(items) >= count:
             break
         url = str(row.get("url") or "")

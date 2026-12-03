@@ -45,7 +45,7 @@ from html.parser import HTMLParser
 from typing import Any, Callable, Mapping, Optional
 from urllib.parse import parse_qs, urlencode, urlparse, urlsplit, urlunsplit
 
-from . import health, http, log, public_host
+from . import health, http, log, public_host, source_capture
 
 KEYLESS_BACKEND = "keyless"
 
@@ -613,7 +613,7 @@ def parse_brave(text: str, count: int, now: Optional[datetime] = None) -> list[d
     items: list[dict] = []
     seen: set[str] = set()
     for idx, start in enumerate(starts):
-        if len(items) >= count:
+        if len(items) >= count and not source_capture.active():
             break
         block = text[start:starts[idx + 1] if idx + 1 < len(starts) else len(text)]
         target = ""
@@ -626,6 +626,7 @@ def parse_brave(text: str, count: int, now: Optional[datetime] = None) -> list[d
             continue
         title = ""
         snippet = ""
+        raw_snippet = ""
         tried_title = False
         tried_snippet = False
         div_pos = 0
@@ -661,7 +662,11 @@ def parse_brave(text: str, count: int, now: Optional[datetime] = None) -> list[d
         seen.add(target)
         item = _to_item(len(items), title, target, snippet)
         item["date"] = _brave_date(age.group("age"), now) if age else None
-        items.append(item)
+        if source_capture.active():
+            source_capture.emit("grounding", "html_excerpt", _BRAVE_AGE_RE.sub("", raw_snippet, count=1),
+                                title=title, url=target, date=item["date"])
+        if len(items) < count:
+            items.append(item)
     return items
 
 
@@ -721,7 +726,7 @@ def parse_ddg(text: str, count: int) -> list[dict]:
         anchors.append((match.start(), close.end(), href_match.group("href"), text[match.end():close.start()]))
         pos = close.end()
     for idx, (_start, end, raw_href, raw_title) in enumerate(anchors):
-        if len(items) >= count:
+        if len(items) >= count and not source_capture.active():
             break
         target = _unwrap_ddg_redirect(raw_href)
         if not target.startswith("http"):
@@ -737,10 +742,13 @@ def parse_ddg(text: str, count: int) -> list[dict]:
                 continue
             s_close = _CLOSE_A_RE.search(text, s_match.end(), next_start)
             if s_close is not None:
-                snippet = _strip_html(text[s_match.end():s_close.start()])
+                raw = text[s_match.end():s_close.start()]
+                source_capture.emit("grounding", "html_excerpt", raw, url=target, title=_strip_html(raw_title))
+                snippet = _strip_html(raw)
             break
         title = _strip_html(raw_title)
-        items.append(_to_item(len(items), title, target, snippet))
+        if len(items) < count:
+            items.append(_to_item(len(items), title, target, snippet))
     return items
 
 
@@ -800,7 +808,7 @@ def parse_startpage(text: str, count: int) -> list[dict]:
         results.append((match.start(), close.end(), href_match.group("href"), text[match.end():close.start()]))
         pos = close.end()
     for idx, (_start, end, raw_href, inner) in enumerate(results):
-        if len(items) >= count:
+        if len(items) >= count and not source_capture.active():
             break
         target = html.unescape(raw_href)
         if not target.startswith("http"):
@@ -825,9 +833,12 @@ def parse_startpage(text: str, count: int) -> list[dict]:
                 continue
             p_close = _CLOSE_P_RE.search(text, p_match.end(), next_start)
             if p_close is not None:
-                snippet = _strip_html(text[p_match.end():p_close.start()])
+                raw = text[p_match.end():p_close.start()]
+                source_capture.emit("grounding", "html_excerpt", raw, url=target, title=title)
+                snippet = _strip_html(raw)
             break
-        items.append(_to_item(len(items), title, target, snippet))
+        if len(items) < count:
+            items.append(_to_item(len(items), title, target, snippet))
     return items
 
 
@@ -922,6 +933,7 @@ def _search_searxng(
     if not isinstance(raw_results, list):
         record(ERROR)
         return []
+    source_capture.emit("grounding", "search", raw_results)
     if accept_result is not None:
         raw_results = raw_results[:_MAX_SEARXNG_SCANNED]
     items: list[dict] = []

@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import env, health, http, log, subproc
+from . import env, health, http, log, subproc, source_capture
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -483,6 +483,7 @@ def _invoke_bird_subprocess(
         "--count", str(count),
         "--timeout-ms", str(timeout_ms),
         "--json",
+        *(["--archive"] if source_capture.active() else []),
     ]
     if top:
         cmd.append("--top")
@@ -1004,6 +1005,7 @@ def search_handles(
             "--count", str(count_per),
             "--timeout-ms", str(timeout_ms),
             "--json",
+            *(["--archive"] if source_capture.active() else []),
             "--",
             query,
         ]
@@ -1123,6 +1125,7 @@ def search_mentions(
             "--count", str(count_per),
             "--timeout-ms", str(timeout_ms),
             "--json",
+            *(["--archive"] if source_capture.active() else []),
             "--",
             query,
         ]
@@ -1219,6 +1222,7 @@ def parse_bird_response(response: Dict[str, Any], query: str = "") -> List[Dict[
     if not isinstance(raw_items, list):
         return items
 
+    source_capture.emit("x", "social", raw_items)
     for i, tweet in enumerate(raw_items):
         if not isinstance(tweet, dict):
             continue

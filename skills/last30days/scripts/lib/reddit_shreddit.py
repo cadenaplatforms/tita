@@ -22,6 +22,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urlencode
 
+from . import source_capture
 from . import http
 from . import reddit_arctic
 from . import reddit_enrich
@@ -253,6 +254,7 @@ def _body_for(
     html_text: str,
     thing_id: str,
     body_starts: Optional[Dict[str, int]] = None,
+    *, original_html: bool = False,
 ) -> str:
     """Extract a comment's text body, anchored on its unique thingId.
 
@@ -272,7 +274,7 @@ def _body_for(
     )
     if start is None:
         return ""
-    window = html_text[start: start + 16000]
+    window = html_text[start:] if original_html else html_text[start: start + 16000]
     thing_lower = thing_id.lower()
     depth = 1
     cut = len(window)
@@ -305,6 +307,8 @@ def _body_for(
         if other_id != thing_lower:
             window = window[: m.start()]
             break
+    if original_html:
+        return window
     paras = _PARA.findall(window)
     if not paras:
         return ""
@@ -420,6 +424,8 @@ def fetch_comments(
             if deadline is not None:
                 get_kwargs["deadline_monotonic"] = deadline
             html_text = http.reddit_keyless_get_text(_svc_url(sub, post_id), **get_kwargs)
+        if html_text:
+            source_capture.emit("reddit", "shreddit", html_text, parent=f"t3_{post_id}", parent_url=post_url)
         comments = parse_comments(html_text, limit=MAX_COMMENTS) if html_text else []
         total = _total_comments(html_text) if html_text else None
     else:

@@ -1,0 +1,30 @@
+{
+  "GET api.x.com/2/tweets/search/all": {
+    "data": [
+      {
+        "id": "107",
+        "author_id": "1",
+        "text": "Northwind confirms the new ferry timetable.",
+        "created_at": "2026-11-25T12:00:00Z",
+        "public_metrics": {
+          "like_count": 999999
+        }
+      }
+    ],
+    "includes": {
+      "users": [
+        {
+          "id": "1",
+          "username": "northwindferry"
+        }
+      ]
+    },
+    "meta": {
+      "result_count": 1
+    }
+  },
+  "GET hn.algolia.com/api/v1/search": {
+    "status": 503,
+    "message": "HTTP 503 Service Unavailable"
+  }
+}

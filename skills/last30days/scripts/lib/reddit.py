@@ -163,6 +163,7 @@ def _coerce_text(value: Any) -> str:
         return ""
     return value if isinstance(value, str) else str(value)
 
+from . import source_capture
 from . import dates, health, http, log, snippet
 
 SCRAPECREATORS_BASE = "https://api.scrapecreators.com/v1/reddit"
@@ -701,7 +702,9 @@ def _global_search(
                 **extra,
             )
         _mark_sc_paid_started()
-        return _extract_dict_list(data, "posts", context="global search")
+        posts = _extract_dict_list(data, "posts", context="global search")
+        source_capture.emit("reddit", "posts", posts)
+        return posts
     except http.DeadlineExceeded as e:
         if getattr(e, "dispatched", False):
             _mark_sc_paid_started()
@@ -765,7 +768,9 @@ def _subreddit_search(
                 **extra,
             )
         _mark_sc_paid_started()
-        return _extract_dict_list(data, "posts", context=f"subreddit search r/{subreddit}")
+        posts = _extract_dict_list(data, "posts", context=f"subreddit search r/{subreddit}")
+        source_capture.emit("reddit", "posts", posts)
+        return posts
     except http.DeadlineExceeded as e:
         if getattr(e, "dispatched", False):
             _mark_sc_paid_started()
@@ -814,7 +819,9 @@ def fetch_post_comments(
                 owned_get=eff_deadline is not None,
             )
         _mark_sc_paid_started()
-        return _extract_dict_list(data, "comments", context="comment fetch")
+        comments = _extract_dict_list(data, "comments", context="comment fetch")
+        source_capture.emit("reddit", "comments", comments, parent_url=url)
+        return comments
     except http.DeadlineExceeded as e:
         if getattr(e, "dispatched", False):
             _mark_sc_paid_started()

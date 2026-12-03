@@ -45,7 +45,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import dates, health, http, log
+from . import dates, health, http, log, source_capture
 
 _DEFAULT_SC_BASE = "https://api.scrapecreators.com/v1/facebook/adLibrary"
 SC_BASE = _DEFAULT_SC_BASE
@@ -720,6 +720,7 @@ def _discover(
         budget,
     )
     rows = _envelope_rows(response)
+    source_capture.emit("meta_ads", "ads", rows)
     page, runner_ups, top, strength = resolve_page(topic, rows)
     if page:
         _log(
@@ -812,6 +813,7 @@ def _fetch_window(
         if not page_rows:
             stop = "empty page"
             break
+        source_capture.emit("meta_ads", "ads", page_rows)
         rows.extend(page_rows)
         cursor = _envelope_cursor(response)
         if not cursor:
@@ -889,6 +891,8 @@ def _add_transcripts(
             return transcribed, str(exc)
         if not response.get("transcript_available"):
             continue
+        source_capture.emit("meta_ads", "transcript", response.get("transcript"),
+                            ad_id=item["id"], url=item["url"], date=item["date"])
         text = str(response.get("transcript") or "").strip()
         if not text:
             continue

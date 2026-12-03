@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote, urlencode
 
-from . import http, log
+from . import http, log, source_capture
 
 GAMMA_SEARCH_URL = "https://gamma-api.polymarket.com/public-search"
 GAMMA_EVENTS_URL = "https://gamma-api.polymarket.com/events"
@@ -1595,6 +1595,8 @@ def parse_polymarket_response(
         List of item dicts ready for normalization.
     """
     events = response.get("events", [])
+    if events:
+        source_capture.emit("polymarket", "gap", "The market data supplies odds rather than attributed remarks.")
     today = to_date or _today()
     matcher = EntityMatcher(topic, hints) if topic else None
 

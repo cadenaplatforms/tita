@@ -49,6 +49,7 @@ async function main() {
   let count = 20;
   let timeoutMs = 30000;
   let jsonOutput = false;
+  let archive = false;
   // --top reads X's Top tab (engagement-ranked) instead of Latest. Topic
   // searches need it: on a busy topic Latest holds only the last few minutes.
   let product = 'Latest';
@@ -85,6 +86,8 @@ async function main() {
       }
       timeoutMs = parsedTimeoutMs;
       i++;
+    } else if (arg === '--archive') {
+      archive = true;
     } else if (arg === '--json') {
       jsonOutput = true;
     } else if (arg === '--top') {
@@ -167,7 +170,7 @@ async function main() {
       timeoutMs,
     });
 
-    const result = await client.search(query, count, { product });
+    const result = await client.search(query, count, archive ? { product, archive } : { product });
 
     if (!result.success) {
       const msg = redactSecrets(result.error, resolvedSecrets);

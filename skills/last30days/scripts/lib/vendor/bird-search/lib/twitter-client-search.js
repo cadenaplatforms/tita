@@ -53,7 +53,7 @@ export function withSearch(Base) {
             let cursor = options.cursor;
             let nextCursor;
             let pagesFetched = 0;
-            const { includeRaw = false, maxPages, product = 'Latest', pageDelayMs = 0 } = options;
+            const { includeRaw = false, archive = false, maxPages, product = 'Latest', pageDelayMs = 0 } = options;
             if (maxPages !== undefined) {
                 if (typeof maxPages !== 'number' || !Number.isFinite(maxPages)) {
                     return { success: false, error: 'Invalid maxPages' };
@@ -143,7 +143,7 @@ export function withSearch(Base) {
                             };
                         }
                         const instructions = data.data?.search_by_raw_query?.search_timeline?.timeline?.instructions;
-                        const pageTweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw });
+                        const pageTweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw, archive });
                         const nextCursor = extractCursorFromInstructions(instructions);
                         return { success: true, tweets: pageTweets, cursor: nextCursor, had404 };
                     }
@@ -217,7 +217,7 @@ export function withSearch(Base) {
                     seen.add(tweet.id);
                     tweets.push(tweet);
                     added += 1;
-                    if (!unlimited && tweets.length >= limit) {
+                    if (!archive && !unlimited && tweets.length >= limit) {
                         break;
                     }
                 }

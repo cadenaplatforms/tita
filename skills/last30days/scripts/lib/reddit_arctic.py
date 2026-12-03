@@ -25,6 +25,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import urlencode
 
+from . import source_capture
 from . import http, reddit_refs
 
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}\Z")
@@ -411,6 +412,7 @@ def fetch_scores(
                             _log(f"unexpected response (rate-limited?): {str(data)[:80]}")
                             stop_fetching = True
                         else:
+                            source_capture.emit("reddit", "posts", rows)
                             entries: Dict[str, Dict[str, int]] = {}
                             for row in rows:
                                 if not isinstance(row, dict):
@@ -523,6 +525,7 @@ def _normalize_listing_row(row: Dict[str, Any], query: str = "") -> Dict[str, An
     """
     from .relevance import token_overlap_relevance
 
+    source_capture.emit("reddit", "post", row)
     pid = _coerce_text(row.get("id")).removeprefix("t3_")
     raw_permalink = row.get("permalink")
     permalink = raw_permalink if isinstance(raw_permalink, str) else ""
@@ -883,6 +886,7 @@ def _fetch_comment_tree_with_status(
         _log(f"unexpected comment tree response for t3_{pid}: {str(data)[:80]}")
         return None, False
 
+    source_capture.emit("reddit", "comments", nodes, parent=f"t3_{pid}", parent_url=f"https://www.reddit.com/comments/{pid}/")
     from .snippet import cut_quote
 
     comments: List[Dict[str, Any]] = []
@@ -967,6 +971,7 @@ def fetch_post_comments(
         _log(f"unexpected comments response for t3_{pid}: {str(data)[:80]}")
         return []
 
+    source_capture.emit("reddit", "comments", rows, parent=f"t3_{pid}", parent_url=f"https://www.reddit.com/comments/{pid}/")
     from .snippet import cut_quote
 
     comments: List[Dict[str, Any]] = []

@@ -3,10 +3,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 from unittest import mock
 
 import pytest
+import yaml
 
 pytest_plugins = ["tests.network_guard"]
 
@@ -317,3 +319,37 @@ def _no_ambient_agent_host(monkeypatch):
     ):
         monkeypatch.delenv(name, raising=False)
     yield
+
+
+@pytest.fixture(scope="session")
+def packaged_skill(tmp_path_factory):
+    """Build the release's actual pair of archives and install them side by side."""
+    root = Path(__file__).resolve().parents[1]
+    checkout = tmp_path_factory.mktemp("skill package source")
+    shutil.copytree(root / "skills", checkout / "skills",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "node_modules"))
+    shutil.copy2(root / ".gitattributes", checkout)
+    git_home = checkout / "git-home"
+    git_home.mkdir()
+    package_env = {
+        "PATH": os.pathsep.join((str(Path(sys.executable).parent), os.defpath)),
+        "HOME": str(git_home), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    workflow = yaml.safe_load((root / ".github/workflows/release.yml").read_text())
+    build, = (step["run"] for step in workflow["jobs"]["build-skill"]["steps"]
+              if step["name"] == "Build .skill artifact")
+    for command in (
+        ["git", "-c", "init.templateDir=", "init", "-q"],
+        ["git", "add", "--", ".gitattributes", "skills"],
+        ["git", "-c", "user.name=Package test", "-c", "user.email=package@example.invalid",
+         "-c", "commit.gpgsign=false", "commit", "-qm", "Package current skill files"],
+        ["bash", "-ec", build],
+    ):
+        result = subprocess.run(command, cwd=checkout, env=package_env, text=True,
+                                capture_output=True, timeout=60)
+        assert result.returncode == 0, result.stdout + result.stderr
+    install = checkout / "installed skills"
+    for path in (checkout / "dist").glob("*.skill"):
+        with zipfile.ZipFile(path) as archive:
+            archive.extractall(install)
+    return checkout, install / "last30days", package_env

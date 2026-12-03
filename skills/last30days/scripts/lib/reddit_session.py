@@ -52,6 +52,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Mapping, Optional
 from urllib.parse import quote
 
+from . import source_capture
 from . import dates, env, http, log, reddit_enrich, reddit_health, reddit_listing, reddit_search, snippet
 from .reddit_refs import LIVE, MatchedComment, ThreadRef, canonical_thread
 
@@ -520,7 +521,8 @@ def parse_comments(text: str) -> list[dict[str, Any]]:
         if body_at < 0:
             continue
         body_end = chunk.find("</shreddit-stop-propagation>", body_at)
-        body = _plain(chunk[chunk.find(">", body_at) + 1: body_end if body_end > 0 else None])
+        fragment = chunk[chunk.find(">", body_at) + 1: body_end if body_end > 0 else None]
+        body = _plain(fragment)
         content_at = chunk.find('data-testid="search-comment-content"')
         stamps = _TIMEAGO.findall(chunk[content_at:] if content_at >= 0 else chunk)
         comment_ts = stamps[0] if stamps else None
@@ -554,6 +556,13 @@ def parse_comments(text: str) -> list[dict[str, Any]]:
             "over_18": over_18,
             "quarantined": quarantined,
         })
+        if source_capture.active():
+            hits[-1]["source_html"] = fragment.rsplit("</div>", 1)[0]
+            if 0 <= content_at < body_at:
+                byline = re.search(r'<a\b[^>]*\baria-label="Author:\s*([^"]+)"',
+                                   chunk[content_at:body_at], re.I)
+                if byline:
+                    hits[-1]["author"] = _html.unescape(byline[1]).strip()
     return hits
 
 
@@ -588,6 +597,8 @@ class Discovery:
     refs: list[ThreadRef] = field(default_factory=list)
     # Live search-hit copies, by post id, for threads thread JSON did not reach.
     hits: dict[str, dict] = field(default_factory=dict)
+    # Hold search hits until hydration verifies the subreddit is publicly readable.
+    capture_hits: list[dict] = field(default_factory=list)
     # The matched comment of a comment hit, stored the way an item stores comments.
     comments: dict[str, dict] = field(default_factory=dict)
     state: Optional[str] = None
@@ -675,6 +686,8 @@ def _comment_hits(session: Session, body: str, found: Discovery) -> None:
             permalink=hit["permalink"],
         )
         found.refs.append(ref)
+        if source_capture.active() and not hit["quarantined"]:
+            found.capture_hits.append(hit)
         found.comments.setdefault(hit["post_id"], {
             "id": hit["comment_id"],
             "score": hit["comment_score"],
@@ -880,6 +893,7 @@ def thread_post(data: Any, session: Session) -> Optional[dict]:
         return DROP
     if is_public and not row.get("quarantine"):
         session.mark_public_sub(subreddit)
+        source_capture.emit("reddit", "thread", data)
     parsed = reddit_enrich.parse_thread_data(data)
     comments = reddit_enrich.stored_top_comments(
         reddit_enrich.get_top_comments(parsed.get("comments") or [], COMMENTS_PER_THREAD)
@@ -1037,6 +1051,13 @@ def hydrator(
                     else:
                         ref.matched_comment_verified = False
                         ref.matched_comment = None
+            if source_capture.active():
+                for pid, hit in found.hits.items():
+                    if session.is_public_sub(hit["subreddit"]) and not (out.get(pid) or {}).get("_drop"):
+                        source_capture.emit("reddit", "post", hit, partial=True)
+                for hit in found.capture_hits:
+                    if session.is_public_sub(hit["subreddit"]) and not (out.get(hit["post_id"]) or {}).get("_drop"):
+                        source_capture.emit("reddit", "session_search_comment", hit)
             return out
         finally:
             if named_token is not None:

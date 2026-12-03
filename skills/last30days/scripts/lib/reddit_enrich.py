@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import unquote, urlsplit
 
+from . import source_capture
 from . import http, dates, reddit_refs, snippet
 
 _SAFE_SLUG_SEG = re.compile(r"^[A-Za-z0-9_.~%-]{1,200}\Z")
@@ -433,6 +434,7 @@ def enrich_reddit_item(
     if not thread_data:
         return item
 
+    source_capture.emit("reddit", "thread", thread_data)
     parsed = parse_thread_data(thread_data)
     submission = parsed.get("submission")
     comments = parsed.get("comments", [])

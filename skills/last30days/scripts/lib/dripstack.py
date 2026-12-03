@@ -30,7 +30,7 @@ import sys
 import urllib.parse
 from typing import Any
 
-from . import http
+from . import http, source_capture
 
 _BASE_URL = "https://dripstack.xyz"
 _SEARCH_URL = f"{_BASE_URL}/api/v1/search"
@@ -86,6 +86,7 @@ def search_dripstack(
         return []
 
     items = data.get("items") or []
+    source_capture.emit("dripstack", "reporting", items)
     if from_date or to_date:
         windowed = []
         dropped = 0

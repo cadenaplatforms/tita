@@ -26,7 +26,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import unquote
 
-from . import dates, http, log, subproc, web_search_keyless, youtube_yt
+from . import dates, http, log, source_capture, subproc, web_search_keyless, youtube_yt
 from .relevance import RELEVANCE_FLOOR
 from .relevance import token_overlap_relevance as _compute_relevance
 
@@ -473,6 +473,7 @@ def creator_urls(
         if not vid.isdigit():
             continue
         url = f"https://www.tiktok.com/@{handle}/video/{vid}"
+        source_capture.emit(kind, "videos", [entry], url=url, publisher=handle, partial=True)
         if from_date and to_date and _outside_window(kind, url, from_date, to_date):
             continue
         title = str(entry.get("title") or "")
@@ -495,6 +496,8 @@ def _post_id(kind: str, url: str) -> str:
 
 
 def _item_from_ytdlp(kind: str, raw: Dict[str, Any], core_topic: str) -> Optional[Dict[str, Any]]:
+    if not youtube_yt.capture_ytdlp_video(kind, raw):
+        return None
     video_id = str(raw.get("id") or "")
     if not video_id:
         return None

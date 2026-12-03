@@ -58,7 +58,7 @@ import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from . import dates, log, subproc
+from . import dates, log, source_capture, subproc
 from .relevance import token_overlap_relevance
 
 
@@ -691,6 +691,7 @@ def parse_trustpilot_response(
     if not resolved_name and not ai_summary and trust_score is None and review_count is None:
         return []
 
+    source_capture.emit("trustpilot", "gap", "The company profile provides aggregate ratings or an AI summary; individual reviews were unavailable.")
     name = resolved_name or query.strip()
 
     title = f"{name} on Trustpilot" if name else "Trustpilot reviews"
