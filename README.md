@@ -4,9 +4,13 @@ English | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](READM
 
 ## Tita
 
-What have people been saying about a person, company, or other entity in the past 30 days? Tita is a fork of last30days built around that question. For example, after a company announces a price change, we want to hear how customers describe it in their own words.
+![Tita at the microphone glances toward whispering café patrons in Buenos Aires.](media/tita-milonga.jpg)
 
-The name honors Argentine singer Tita Merello, who sang the milonga *Se dice de mí* (“What they say about me”). The fork currently runs the inherited `/last30days` skill. The Tita-specific research workflow is planned.
+Tita is Cadena’s fork of last30days. We want it to answer one question: **What have people been saying about a person, company, or other entity in the past 30 days?** If a company raises its prices, for example, the announcement gives the context. What we want to hear is how customers describe the change in their own words.
+
+We named the fork after Argentine singer Tita Merello, who sang the milonga *Se dice de mí* (“What they say about me”). The title puts our question in the first person. The illustration plays on it, too: Tita is at the microphone, but she’s listening to the people at the next table.
+
+The fork currently runs the inherited `/last30days` skill. The Tita-specific research workflow is planned.
 
 <details>
 <summary>Upstream last30days guide</summary>

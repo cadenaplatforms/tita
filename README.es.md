@@ -4,6 +4,8 @@
 
 ## Tita
 
+![Tita, frente al micrófono, mira de reojo a quienes cuchichean en un café porteño.](media/tita-milonga.jpg)
+
 ¿Qué se dice de una persona, una empresa u otra entidad en los últimos 30 días? Esa pregunta dio origen a Tita, un fork de last30days. Por ejemplo, si una empresa anuncia un cambio de precios, queremos saber cómo lo cuentan sus clientes, en sus propias palabras.
 
 El nombre homenajea a la cantante argentina Tita Merello, que interpretó la milonga *Se dice de mí*. Por ahora el fork usa la skill original `/last30days`. El flujo de investigación propio de Tita está pendiente.

@@ -4,6 +4,8 @@
 
 ## Tita
 
+![Bên micro, Tita liếc nhìn những vị khách đang thì thầm trong một quán cà phê ở Buenos Aires.](media/tita-milonga.jpg)
+
 Trong 30 ngày qua, mọi người đã nói gì về một cá nhân, công ty hay tổ chức khác? Tita là một bản fork của last30days xuất phát từ câu hỏi đó. Chẳng hạn, khi một công ty thông báo thay đổi giá, chúng tôi muốn nghe khách hàng mô tả thay đổi ấy bằng chính lời của họ.
 
 Tên dự án lấy cảm hứng từ ca sĩ Argentina Tita Merello, người đã hát bản milonga *Se dice de mí*. Hiện tại bản fork dùng kỹ năng gốc `/last30days`. Quy trình nghiên cứu riêng cho Tita sẽ được phát triển sau.

@@ -4,6 +4,8 @@
 
 ## Tita
 
+![Tita mikrofonun başında, Buenos Aires’te bir kafede fısıldaşan müşterilere göz ucuyla bakıyor.](media/tita-milonga.jpg)
+
 Son 30 günde insanlar bir kişi, şirket ya da başka bir kuruluş hakkında neler söyledi? Tita, bu sorudan yola çıkan bir last30days çatalıdır. Örneğin bir şirket fiyat değişikliği duyurduğunda müşterilerin bu değişikliği kendi sözleriyle nasıl anlattığını duymak istiyoruz.
 
 Adını *Se dice de mí* adlı milongayı seslendiren Arjantinli şarkıcı Tita Merello’dan alır. Şu anda özgün `/last30days` becerisi kullanılmaktadır. Tita’ya özgü araştırma akışı ileride geliştirilecektir.
