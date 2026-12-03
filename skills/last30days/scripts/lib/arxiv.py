@@ -27,7 +27,7 @@ import shutil
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from . import log, subproc
+from . import log, source_capture, subproc
 from .relevance import token_overlap_relevance
 
 
@@ -296,6 +296,7 @@ def parse_arxiv_response(
     if not isinstance(raw, list):
         return []
 
+    source_capture.emit("arxiv", "papers", raw)
     now = today or _today()
     end_date = date.fromisoformat(to_date) if to_date else None
     if end_date is not None:

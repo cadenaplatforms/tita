@@ -18,8 +18,9 @@ from contributions import merge_observations
 import tita_reddit
 import tita_social
 import tita_videos
+import tita_web
 
-DECODERS = {"reddit": tita_reddit.decode, **tita_social.DECODERS, **tita_videos.DECODERS}
+DECODERS = {"reddit": tita_reddit.decode, **tita_social.DECODERS, **tita_videos.DECODERS, **tita_web.DECODERS}
 
 
 def render_brief(subject, report, records):
