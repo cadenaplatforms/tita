@@ -205,4 +205,3 @@ def test_forum_coverage_reports_unavailable_replies(tmp_path, monkeypatch):
     rows, brief = run_forum(tmp_path, monkeypatch, ["v2ex"])
     assert [r["native_id"] for r in rows] == ["401"]
     assert "topic replies could not be retrieved" in brief
-
