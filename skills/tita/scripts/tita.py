@@ -15,6 +15,7 @@ from last30days import resolve_requested_sources
 from lib import dates, env, pipeline, schema, source_capture, x_envelope
 
 from contributions import merge_observations
+from tita_attribution import attribute
 import tita_forums
 import tita_reddit
 import tita_social
@@ -46,6 +47,7 @@ def render_brief(subject, report, records):
 
 
 def save_outputs(directory, subject, report, records):
+    attribute(records, subject)
     directory.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=".tita-", dir=directory))
     try:
