@@ -19,3 +19,7 @@ def test_sibling_install_discovers_both_skills_and_loads_engine(tmp_path):
                           cwd=tmp_path, capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
     assert "--save-dir" in proc.stdout
+    review = subprocess.run([sys.executable, "-I", str(install / "tita/scripts/tita_review.py"), "--help"],
+                            cwd=tmp_path, capture_output=True, text=True)
+    assert review.returncode == 0, review.stderr
+    assert "--discard" in review.stdout

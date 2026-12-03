@@ -8,7 +8,8 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-# Import the sibling runner first to locate the installed shared engine.
+# Isolated Python omits the script directory from its import path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tita
 from contributions import Contribution
 from lib import schema
