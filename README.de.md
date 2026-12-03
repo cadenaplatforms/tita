@@ -10,6 +10,8 @@ Was sagen Menschen in den letzten 30 Tagen über eine Person, ein Unternehmen od
 
 Namensgeberin ist die argentinische Sängerin Tita Merello, die die Milonga *Se dice de mí* sang. Mit `/tita Acme` erfahren Sie, was in den letzten 30 Tagen über Acme gesagt wurde. Tita speichert einen Bericht und ein JSON-Lines-Archiv mit den Originalbeiträgen, einschließlich der im Bericht ausgelassenen Antworten. Für allgemeine Recherchen verwenden Sie `/last30days`.
 
+Installieren Sie beide Skills aus diesem Fork mit `npx skills add cadenaplatforms/tita` und wählen Sie `tita` und `last30days` aus.
+
 <details>
 <summary>Originalanleitung für last30days</summary>
 

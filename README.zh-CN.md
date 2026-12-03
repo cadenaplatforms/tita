@@ -10,6 +10,8 @@
 
 项目以阿根廷歌手 Tita Merello 命名，她曾演唱米隆加歌曲《Se dice de mí》。运行 `/tita Acme` 可以查看过去 30 天里人们如何谈论 Acme。Tita 会保存一份简报和一份 JSON Lines 格式的发言原文档案，其中也包括简报未引用的回复。通用研究请使用 `/last30days`。
 
+运行 `npx skills add cadenaplatforms/tita`，选择 `tita` 和 `last30days`，即可从本仓库安装这两个技能。
+
 <details>
 <summary>last30days 原版指南</summary>
 

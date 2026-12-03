@@ -108,3 +108,35 @@ def test_text_with_a_unicode_line_break_and_markdown_stays_evidence(monkeypatch,
         assert rendered.count("\n## Source coverage\n") == 1
         assert "[x:821](archive.jsonl#L1)" in rendered
     assert json.loads(archive.read_bytes())["original_text"] == words
+
+
+def test_review_preserves_partial_and_failed_source_coverage(monkeypatch, tmp_path, capsys):
+    from lib import env, http
+    from tests.test_v2ex import FakeApi, _hit
+    import tita
+
+    monkeypatch.setattr(env, "get_config", lambda **kw: {
+        "LAST30DAYS_DEFAULT_SEARCH": "v2ex", "FROM_BROWSER": "off",
+    })
+    script = Path(tita.__file__).with_name("tita_review.py")
+    for failure in ("search", "replies"):
+        api = FakeApi(hits=[_hit(991, "Northwind boats", replies=5)], fail={failure})
+        monkeypatch.setattr(http, "request", api)
+        args = ["Northwind", "--as-of", "2026-11-30", "--save-dir"]
+        direct, reviewed = tmp_path / (failure + "-direct"), tmp_path / (failure + "-reviewed")
+        assert tita.main([*args, str(direct)]) == 0
+        capsys.readouterr()
+        assert tita.main([*args, str(reviewed), "--prepare-review"]) == 0
+        capture = capsys.readouterr().out.strip().splitlines()[-1]
+        result = subprocess.run([sys.executable, "-I", str(script), capture],
+                                input="{}", capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        baseline, = direct.rglob("brief.md")
+        after_review, = reviewed.rglob("brief.md")
+        assert after_review.read_bytes() == baseline.read_bytes()
+        text = baseline.read_text()
+        if failure == "search":
+            assert "v2ex — error" in text
+            assert "I found no attributable public remarks" in text
+        else:
+            assert "topic replies could not be retrieved" in text

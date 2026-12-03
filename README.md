@@ -12,6 +12,8 @@ We named the fork after Argentine singer Tita Merello, who sang the milonga *Se 
 
 Run `/tita Acme` to see what people have said about Acme in the past 30 days. Tita saves a brief and a JSON Lines archive of the original remarks, including replies the brief leaves out. Use `/last30days` for general research.
 
+Install both skills from the fork with `npx skills add cadenaplatforms/tita`. Select `tita` and `last30days`.
+
 <details>
 <summary>Upstream last30days guide</summary>
 

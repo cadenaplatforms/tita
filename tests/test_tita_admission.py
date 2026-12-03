@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 import sys
 
+import pytest
+
 from lib import env, http
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/tita/scripts"))
@@ -17,7 +19,7 @@ def post(native, text, when, *, parent=None, repost=None):
     return row
 
 
-def research(monkeypatch, tmp_path, subject, posts, *args):
+def recorded_x(monkeypatch, posts):
     def recorded(url, **kwargs):
         assert url.startswith("https://api.x.com/2/tweets/search/")
         return {"data": posts, "includes": {"users": [
@@ -29,6 +31,10 @@ def research(monkeypatch, tmp_path, subject, posts, *args):
         "LAST30DAYS_X_BACKEND": "xapi", "X_BEARER_TOKEN": "dummy-recording",
         "LAST30DAYS_DEFAULT_SEARCH": "x", "FROM_BROWSER": "off",
     })
+
+
+def research(monkeypatch, tmp_path, subject, posts, *args):
+    recorded_x(monkeypatch, posts)
     tita.main([subject, "--as-of", "2026-11-30", "--save-dir", str(tmp_path), *args])
     archive, = tmp_path.rglob("archive.jsonl")
     return ({row["id"]: row for row in map(json.loads, archive.read_text().splitlines())},
@@ -128,3 +134,63 @@ def test_current_assessment_keeps_quoted_words_as_context(monkeypatch, tmp_path)
     assert set(rows) == {"x:501", "x:502"}
     assert rows["x:501"]["metadata"]["window_role"] == "context"
     assert rows["x:502"]["metadata"]["quoted_id"] == "x:501"
+
+
+def test_review_resolves_thread_drift_and_alias_before_one_publication(monkeypatch, tmp_path, capsys):
+    from tempfile import gettempdir
+    import tita_review
+
+    posts = [
+        post(601, "Our new Northwind plan is called Brisa.", "2026-10-01"),
+        post(602, "¿Podemos mantener el plan viejo?", "2026-11-14", parent=601),
+        post(603, "Cambio de tema: ¿quién ganó el partido?", "2026-11-15", parent=602),
+        dict(post(604, "¡Ganó el equipo de casa!", "2026-11-16", parent=603), conversation_id="601"),
+        post(605, "Brisa nos funciona mejor de noche.", "2026-11-17"),
+        post(606, "Northwind arregló mi pedido.", "2026-11-18", parent=604),
+        post(607, "Brisa nunca funcionaba.", "2025-05-19"),
+        post(608, "RT Brisa nunca funcionaba.", "2026-11-20", repost=607),
+    ]
+    recorded_x(monkeypatch, posts)
+    tita.main(["Northwind", "--as-of", "2026-11-30", "--save-dir", str(tmp_path), "--prepare-review"])
+    capture = Path(capsys.readouterr().out.strip())
+    assert capture.parent.resolve() == Path(gettempdir()).resolve()
+    assert not (capture.stat().st_mode & 0o077)
+    assert not list(tmp_path.iterdir())
+    bundle = json.loads(capture.read_text())
+    assert "x:604" in bundle["proposed"] and "x:605" not in bundle["proposed"]
+    assert "Brisa nos funciona" in capture.read_text()
+    decisions = tmp_path / "decisions.json"
+    decisions.write_text(json.dumps({"capture": bundle["capture"], "include": {
+        "x:605": "The announcement in x:601 identifies the plan as Brisa.",
+        "x:608": "Shared again."
+    }, "exclude": {"x:603": "This conversation changes to a sports result."}}))
+    old = decisions.read_bytes()
+    monkeypatch.setattr(http, "get", lambda *args, **kwargs: pytest.fail("second fetch"))
+    assert tita_review.main([str(capture), str(decisions)]) == 0
+    assert not capture.exists() and decisions.read_bytes() == old
+    archive, = tmp_path.rglob("archive.jsonl")
+    rows = {row["id"]: row for row in map(json.loads, archive.read_text().splitlines())}
+    assert set(rows) == {"x:601", "x:602", "x:605", "x:606"}
+    assert rows["x:605"]["metadata"]["attribution"]
+    assert rows["x:601"]["metadata"]["window_role"] == "context"
+    brief = archive.with_name("brief.md").read_text()
+    assert "Brisa nos funciona" in brief and "ganó el partido" not in brief
+    assert "x" in brief and "2026-11-30" in brief
+    assert sorted(p.name for p in archive.parent.iterdir()) == ["archive.jsonl", "brief.md"]
+
+
+def test_invalid_review_can_be_retried_or_discarded_without_removing_the_decisions(monkeypatch, tmp_path, capsys):
+    import tita_review
+
+    recorded_x(monkeypatch, [post(701, "Northwind refunded my order.", "2026-11-29")])
+    tita.main(["Northwind", "--as-of", "2026-11-30", "--save-dir", str(tmp_path), "--prepare-review"])
+    capture = Path(capsys.readouterr().out.strip())
+    decisions = tmp_path / "keep.json"
+    decisions.write_text(json.dumps({"capture": capture.name, "include": {"x:999": "Unknown ID"}}))
+    with pytest.raises(SystemExit):
+        tita_review.main([str(capture), str(decisions)])
+    assert capture.exists() and not list(tmp_path.rglob("brief.md"))
+    with pytest.raises(SystemExit):
+        tita_review.main([str(decisions), "--discard"])
+    assert tita_review.main([str(capture), "--discard"]) == 0
+    assert not capture.exists() and decisions.exists()

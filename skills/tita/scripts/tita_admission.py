@@ -41,11 +41,11 @@ def _account_evidence(row, accounts):
     return linked
 
 
-def _context_refs(row, records):
+def _context_refs(row, records, rejected):
     """Use native links, never a shared article URL or the search query."""
     if row.parent_id in records:
         yield row.parent_id
-    elif row.contribution_type in {"reply", "comment", "transcript"}:
+    elif row.parent_id not in rejected and row.contribution_type in {"reply", "comment", "transcript"}:
         thread = row.metadata.get("thread_id")
         if thread in records:
             yield thread
@@ -81,7 +81,7 @@ def _evidence(row):
                              snippet=_search_text(brand) if isinstance(brand, str) else "")
 
 
-def _grounded(subject, report, rows, children, anchors, person, accounts):
+def _grounded(subject, report, rows, children, anchors, person, accounts, include):
     plan = getattr(report, "query_plan", None)
     anchors = anchors or getattr(plan, "person_identity_anchors", ())
     person = person or getattr(plan, "person_run", False)
@@ -97,14 +97,16 @@ def _grounded(subject, report, rows, children, anchors, person, accounts):
                            if entity_extract.matches_person_identity(item, anchors, person_run=True))
         mentions &= _reachable(anchors_in_text, children)
     mentions.update(key for key, row in rows.items() if _account_evidence(row, accounts))
+    mentions.update(include & rows.keys())
     return _reachable(mentions, children)
 
 
-def admit(subject, report, records, gaps, *, anchors=(), person=False, accounts=()):
+def admit(subject, report, records, gaps, *, anchors=(), person=False, accounts=(),
+          include=frozenset(), exclude=frozenset()):
     start, end = date.fromisoformat(report.range_from), date.fromisoformat(report.range_to)
     rows, published_days = {}, {}
     for key, row in records.items():
-        if row.contribution_type == "repost" or not row.original_text.strip():
+        if key in exclude or row.contribution_type == "repost" or not row.original_text.strip():
             continue
         if row.contribution_type == "transcript" and not row.published_at:
             video = records.get(row.parent_id)
@@ -120,11 +122,11 @@ def admit(subject, report, records, gaps, *, anchors=(), person=False, accounts=
     parents = {}
     children = defaultdict(list)
     for key, row in rows.items():
-        parents[key] = list(_context_refs(row, rows))
+        parents[key] = list(_context_refs(row, rows, exclude))
         for parent in parents[key]:
             children[parent].append(key)
 
-    grounded = _grounded(subject, report, rows, children, anchors, person, accounts)
+    grounded = _grounded(subject, report, rows, children, anchors, person, accounts, include)
     current = set()
     for key in grounded:
         row = rows[key]
