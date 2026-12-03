@@ -1,37 +1,19 @@
 """Public contributions from Hacker News and developer community APIs."""
-from html.parser import HTMLParser
 import re
 from urllib.parse import urlsplit
 
 from lib import dates, github as github_api, juejin as juejin_api, v2ex as v2ex_api
 from contributions import Contribution, stable_id
+from tita_html import BodyText
 
 
-class _VisibleText(HTMLParser):
-    """Keep inline spacing and the paragraph and line breaks in rendered comments."""
-
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-        self.paragraph = False
-
-    def handle_data(self, data):
-        if self.paragraph and not data.strip():
-            return
-        if self.paragraph and self.parts:
-            self.parts.append("\n\n")
-        self.paragraph = False
-        self.parts.append(data)
+class _VisibleText(BodyText):
+    """HN also separates paragraphs with opening tags whose ends are implicit."""
 
     def handle_starttag(self, tag, attrs):
-        if tag == "br":
-            self.parts.append("\n")
-        elif tag in ("p", "div", "li", "pre", "blockquote"):
-            self.paragraph = True
-
-    def handle_endtag(self, tag):
+        super().handle_starttag(tag, attrs)
         if tag in ("p", "div", "li", "pre", "blockquote"):
-            self.paragraph = True
+            self.separator = "\n\n"
 
 
 def _record(platform, kind, native, text, *, url=None, parent_url=None, author=None, date=None,
