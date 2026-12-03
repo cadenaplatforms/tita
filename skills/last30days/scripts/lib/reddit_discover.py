@@ -31,7 +31,7 @@ from datetime import date, datetime, timezone
 from functools import partial
 from typing import Any, Callable, Iterable, Mapping, Optional
 
-from . import env, health, http, web_search_keyless
+from . import env, health, http, source_capture, web_search_keyless
 from .reddit_refs import ThreadRef, canonical_thread
 
 MAX_QUERIES_PER_ENTITY = 2
@@ -368,6 +368,7 @@ def web_refs(
             if ref is None:
                 skipped_links += 1
                 continue
+            source_capture.emit("reddit", "search_excerpt", item, post_id=ref.post_id)
             if ref.post_id in by_id:
                 continue
             ref.provenance.add("web")
