@@ -26,12 +26,12 @@ This is a focused **configuration reference** maintained alongside the engine. T
 
 Install both skills from this repository in the same Harness skills directory to use `/tita <person or company>`. Tita creates a new run directory under the configured save location and prints paths to `brief.md` and `archive.jsonl`. A one-off `--save-dir` selects the parent directory. If saving is disabled, supply a destination for the two outputs. For scripting or replay, the Tita runner also accepts `--as-of YYYY-MM-DD` for the window end.
 
-Each `/last30days` run produces one file per topic, slug-named:
-`<slug>-raw[-suffix].md`. Same topic + same suffix on the same day overwrites; same topic + same suffix on different days appends a date stamp.
-
 The Tita runner accepts `--person` for personal-name research and repeatable `--identity-anchor <name>` for a distinguishing employer, organization, project, or domain. Anchors can also distinguish companies with common names. A confirmed account can be supplied with repeatable `--subject-account platform:handle` (X, Reddit, GitHub, Bluesky, Truth Social, and StockTwits) or `--subject-account platform:id/native-id` (any platform providing a public account ID). For example, `--identity-anchor 'Northwind Freight'` distinguishes the intended person from others with the same name. The slash-command host obtains these values from the request or public identity evidence.
 
 For host review, `--prepare-review` stages candidates in a private temporary JSON file outside the save directory. Run `scripts/tita_review.py CAPTURE [DECISIONS.json]` from the installed Tita skill with corrections keyed by stable contribution ID; omitting the decisions file reads JSON from stdin. An empty object accepts the proposed set. The finalizer saves both files at the original destination and consumes the capture. Use `scripts/tita_review.py CAPTURE --discard` to cancel. A direct scripting run without `--prepare-review` saves its outputs immediately.
+
+Each `/last30days` run produces one file per topic, slug-named:
+`<slug>-raw[-suffix].md`. Same topic + same suffix on the same day overwrites; same topic + same suffix on different days appends a date stamp.
 
 ### Recommended `.env` entry
 
