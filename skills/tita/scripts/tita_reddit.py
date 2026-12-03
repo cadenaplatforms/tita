@@ -1,7 +1,7 @@
 """Read public Reddit objects before the inherited parser selects or shortens them."""
 from datetime import datetime, timezone
 from html.parser import HTMLParser
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
 from lib import reddit_refs, reddit_shreddit
 
@@ -12,17 +12,17 @@ def _public_url(value):
     if not isinstance(value, str):
         return None
     if value.startswith("/") and not value.startswith("//"):
-        return "https://www.reddit.com" + value
-    parsed = urlparse(value)
-    if parsed.scheme in ("http", "https") and parsed.hostname in ("reddit.com", "www.reddit.com", "old.reddit.com", "redd.it"):
-        return value
-    return None
+        value = "https://www.reddit.com" + value
+    if reddit_refs.canonical_thread_url(value) is None:
+        return None
+    return urlsplit(value)._replace(query="", fragment="").geturl()
 
 
 def _date(value):
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value).isoformat() if "T" in value else datetime.fromisoformat(value).date().isoformat()
+            parsed = datetime.fromisoformat(value)
+            return parsed.date().isoformat() if len(value) == 10 else parsed.isoformat()
         except ValueError:
             pass
     try:
@@ -33,11 +33,23 @@ def _date(value):
 
 def _record(row, *, post=False, parent=None, parent_url=None, partial=False):
     url = _public_url(row.get("permalink") or row.get("url"))
-    raw_id = row.get("name") or row.get("id") or row.get("reddit_id")
-    if not raw_id and post and url:
-        ref = reddit_refs.canonical_thread_url(url)
-        raw_id = ref.post_id if ref else None
-    native = ("t3_" if post else "t1_") + str(raw_id).split("_")[-1] if raw_id else None
+    raw_id = row.get("id") or row.get("name") or row.get("reddit_id")
+    ref = reddit_refs.canonical_thread_url(url)
+    link_kind = "direct" if url else ("parent" if parent_url else None)
+    if post:
+        raw_id = raw_id or (ref.post_id if ref else None)
+    elif url:
+        comment_id = reddit_refs.comment_key({"permalink": url})
+        if comment_id:
+            raw_id = raw_id or comment_id
+        else:
+            link_kind = "parent"
+    prefix = "t3_" if post else "t1_"
+    native = prefix + str(raw_id).removeprefix(prefix).lower() if raw_id else None
+    depth = row.get("depth")
+    nested = isinstance(depth, (int, float)) and depth > 0
+    if nested and str(parent).startswith("t3_"):
+        parent = None
     parent = row.get("parent_id") or parent
     parent_id = f"reddit:{parent}" if parent else None
     author = row.get("author")
@@ -50,17 +62,20 @@ def _record(row, *, post=False, parent=None, parent_url=None, partial=False):
     text = (row.get("selftext") or title) if post else row.get("body")
     if not isinstance(text, str) or not text.strip() or text in ("[deleted]", "[removed]"):
         return None
-    kind = "post" if post else ("reply" if str(parent).startswith("t1_") or row.get("depth") else "comment")
+    kind = "post" if post else ("reply" if str(parent).startswith("t1_") or nested else "comment")
     cid = stable_id("reddit", kind, native, url=url, parent_id=parent_id, text=text, author=author, published_at=published)
     raw_score = row.get("score", row.get("ups", row.get("votes")))
     return Contribution(cid, "reddit", kind, text, native_id=native, author=author,
                         published_at=published, source_url=url or parent_url,
-                        source_link_kind="direct" if url else ("parent" if parent_url else None),
+                        source_link_kind=link_kind,
                         parent_id=parent_id, title=title, partial=partial,
                         score=raw_score if isinstance(raw_score, (float, int)) else None)
 
 
 def _comments(nodes, parent, url):
+    if not isinstance(nodes, list):
+        return
+    thread = reddit_refs.canonical_thread_url(url)
     stack = [(node, parent, url) for node in reversed(nodes)]
     while stack:
         node, parent, parent_url = stack.pop()
@@ -71,6 +86,8 @@ def _comments(nodes, parent, url):
             continue
         record = _record(row, parent=parent, parent_url=parent_url)
         if record:
+            if thread:
+                record.metadata["thread_id"] = f"reddit:t3_{thread.post_id}"
             yield record
         native = row.get("name") or row.get("id")
         next_parent = f"t1_{str(native).removeprefix('t1_')}" if native else None
@@ -162,6 +179,13 @@ def decode(event, payload, context):
         if comment:
             comment.metadata.update(thread_id=f"reddit:{thread}", source_html=fragment)
             yield comment
+    elif event == "search_excerpt":
+        row = {"id": context["post_id"], "title": payload.get("title"),
+               "selftext": payload.get("snippet"), "url": payload.get("url"), "date": payload.get("date")}
+        record = _record(row, post=True, partial=True)
+        if record:
+            record.metadata["source"] = "search result"
+            yield record
     elif event == "shreddit":
         yield from _html_comments(payload, context)
     elif event == "posts":
