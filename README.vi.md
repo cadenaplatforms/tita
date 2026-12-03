@@ -8,7 +8,7 @@
 
 Trong 30 ngày qua, mọi người đã nói gì về một cá nhân, công ty hay tổ chức khác? Tita là một bản fork của last30days xuất phát từ câu hỏi đó. Chẳng hạn, khi một công ty thông báo thay đổi giá, chúng tôi muốn nghe khách hàng mô tả thay đổi ấy bằng chính lời của họ.
 
-Tên dự án lấy cảm hứng từ ca sĩ Argentina Tita Merello, người đã hát bản milonga *Se dice de mí*. Hiện tại bản fork dùng kỹ năng gốc `/last30days`. Quy trình nghiên cứu riêng cho Tita sẽ được phát triển sau.
+Tên dự án lấy cảm hứng từ ca sĩ Argentina Tita Merello, người đã hát bản milonga *Se dice de mí*. Chạy `/tita Acme` để xem mọi người đã nói gì về Acme trong 30 ngày qua. Tita lưu một bản tóm tắt và một tệp JSON Lines chứa nguyên văn các phát biểu, kể cả những phản hồi không xuất hiện trong bản tóm tắt. Dùng `/last30days` cho các chủ đề nghiên cứu chung.
 
 <details>
 <summary>Hướng dẫn gốc của last30days</summary>

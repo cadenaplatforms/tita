@@ -20,7 +20,7 @@ def test_reddit_thread_saved_through_skill(tmp_path, monkeypatch):
         "id": "abc42", "parent_id": first["name"], "score": 0, "author": "sol",
         "created_utc": first["created_utc"], "body": low,
     }}]}}
-    from lib import http, reddit_public, reddit_keyless
+    from lib import http, reddit_public
 
     def retrieve(topic, *args, **kwargs):
         session = SimpleNamespace(mark_public_sub=lambda sub: None)
@@ -31,7 +31,6 @@ def test_reddit_thread_saved_through_skill(tmp_path, monkeypatch):
 
     monkeypatch.setattr(http.urllib.request, "urlopen", unexpected_network)
     monkeypatch.setattr(reddit_public, "search_reddit_public", retrieve)
-    monkeypatch.setattr(reddit_keyless, "enrich_source_items", lambda *a, **kw: None)
     monkeypatch.setattr(pipeline, "available_sources", lambda *a, **kw: ["reddit"])
     monkeypatch.setenv("LAST30DAYS_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -83,6 +82,19 @@ def test_keyless_and_scrapecreators_receive_before_display_limits(monkeypatch):
         assert by_id[native].original_text == content
     assert by_id["t1_ht"].original_text == "again? 😩\nline 2\n\nsecond paragraph"
     assert by_id["t1_ht"].parent_id == "reddit:t3_abc"
+
+
+def test_parent_only_permalink_is_labelled_and_comment_urls_recover_ids():
+    from tita_reddit import decode
+    parent = "/r/example/comments/abc/news/"
+    rows = [{"id": "nested", "body": "Again?", "depth": 2, "permalink": parent},
+            {"body": "Still no.", "permalink": parent + "reply42/"}]
+    first, second = decode("comments", rows, {"parent": "t3_abc", "parent_url": "https://www.reddit.com" + parent})
+    assert first.parent_id is None
+    assert first.metadata["thread_id"] == "reddit:t3_abc"
+    assert first.source_link_kind == "parent"
+    assert second.native_id == "t1_reply42" and second.source_link_kind == "direct"
+
 
 
 def test_search_comments_wait_for_public_visibility_and_keep_paragraphs():

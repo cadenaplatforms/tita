@@ -8,7 +8,7 @@
 
 Son 30 günde insanlar bir kişi, şirket ya da başka bir kuruluş hakkında neler söyledi? Tita, bu sorudan yola çıkan bir last30days çatalıdır. Örneğin bir şirket fiyat değişikliği duyurduğunda müşterilerin bu değişikliği kendi sözleriyle nasıl anlattığını duymak istiyoruz.
 
-Adını *Se dice de mí* adlı milongayı seslendiren Arjantinli şarkıcı Tita Merello’dan alır. Şu anda özgün `/last30days` becerisi kullanılmaktadır. Tita’ya özgü araştırma akışı ileride geliştirilecektir.
+Adını *Se dice de mí* adlı milongayı seslendiren Arjantinli şarkıcı Tita Merello’dan alır. Son 30 günde Acme hakkında neler söylendiğini görmek için `/tita Acme` komutunu çalıştırın. Tita bir rapor ve rapora alınmayan yanıtlar dahil özgün ifadeleri içeren bir JSON Lines arşivi kaydeder. Genel araştırmalar için `/last30days` komutunu kullanın.
 
 <details>
 <summary>Özgün last30days kılavuzu</summary>

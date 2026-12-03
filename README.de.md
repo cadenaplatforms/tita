@@ -8,7 +8,7 @@
 
 Was sagen Menschen in den letzten 30 Tagen über eine Person, ein Unternehmen oder eine andere Organisation? Aus dieser Frage entstand Tita, ein Fork von last30days. Wenn etwa ein Unternehmen seine Preise ändert, interessiert uns, wie die Kundschaft die Änderung in eigenen Worten beschreibt.
 
-Namensgeberin ist die argentinische Sängerin Tita Merello, die die Milonga *Se dice de mí* sang. Der Fork verwendet derzeit den ursprünglichen Skill `/last30days`. Der eigene Rechercheablauf für Tita ist geplant.
+Namensgeberin ist die argentinische Sängerin Tita Merello, die die Milonga *Se dice de mí* sang. Mit `/tita Acme` erfahren Sie, was in den letzten 30 Tagen über Acme gesagt wurde. Tita speichert einen Bericht und ein JSON-Lines-Archiv mit den Originalbeiträgen, einschließlich der im Bericht ausgelassenen Antworten. Für allgemeine Recherchen verwenden Sie `/last30days`.
 
 <details>
 <summary>Originalanleitung für last30days</summary>

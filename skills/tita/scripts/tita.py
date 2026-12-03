@@ -11,12 +11,15 @@ from uuid import uuid4
 # Both Skills are installed as siblings under the Harness skills directory.
 RUNTIME = Path(__file__).resolve().parent
 sys.path[:0] = [str(RUNTIME), str(RUNTIME.parents[1] / "last30days" / "scripts")]
-from lib import dates, env, pipeline, source_capture, x_envelope
+from last30days import resolve_requested_sources
+from lib import dates, env, pipeline, schema, source_capture, x_envelope
 
+from contributions import merge_observations
 import tita_reddit
 import tita_social
+import tita_videos
 
-DECODERS = {"reddit": tita_reddit.decode, **tita_social.DECODERS}
+DECODERS = {"reddit": tita_reddit.decode, **tita_social.DECODERS, **tita_videos.DECODERS}
 
 
 def render_brief(subject, report, records):
@@ -71,15 +74,23 @@ def main(argv=None):
     if not directory:
         parser.error("Tita needs a save directory for the brief and archive")
     records = {}
+    gaps: dict[str, set[str]] = {}
+    config = env.get_config()
+    # The inherited engine can automatically attach a local document corpus.
+    # Tita researches public contributions, even when private research is configured.
+    config["EXCLUDE_SOURCES"] = ",".join(sorted(env.exclude_sources(config) | {"corpus"}))
+    requested_sources = resolve_requested_sources(None, config)
 
     def capture(platform, event, payload, context):
+        if event == "gap":
+            gaps.setdefault(platform, set()).add(payload)
+            return
         decoder = DECODERS.get(platform)
         if decoder is None:
             return
         for record in decoder(event, payload, context):
             old = records.get(record.id)
-            if old is None or (old.partial, -len(old.original_text)) > (record.partial, -len(record.original_text)):
-                records[record.id] = record
+            records[record.id] = record if old is None else merge_observations(old, record)
 
     with source_capture.observe(capture):
         x_posts = None
@@ -89,8 +100,13 @@ def main(argv=None):
                 x_posts = x_envelope.read(args.x_posts, window, subject)
             except x_envelope.EnvelopeContractError as exc:
                 parser.error(str(exc))
-        report = pipeline.run(topic=subject, config=env.get_config(), depth="default",
-                              requested_sources=["reddit"], as_of_date=args.as_of, x_posts=x_posts)
+        report = pipeline.run(topic=subject, config=config, depth="default",
+                              requested_sources=requested_sources, as_of_date=args.as_of, x_posts=x_posts)
+    for platform, reasons in gaps.items():
+        status = report.source_status.setdefault(platform, schema.SourceOutcome(platform, schema.PARTIAL))
+        if status.state in {"ok", schema.NO_RESULTS}:
+            status.state = schema.PARTIAL
+        status.detail = " ".join(filter(None, [status.detail, *sorted(reasons)]))
     dest = save_outputs(Path(directory), subject, report, sorted(records.values(), key=lambda r: r.id))
     print(dest / "brief.md")
     print(dest / "archive.jsonl")
