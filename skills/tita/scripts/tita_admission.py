@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 from datetime import date
 
 from lib import dates, entity_extract, schema
+from tita_attribution import attribute
 
 
 # These adapters identify the public account by its unique handle. Other
@@ -24,6 +25,8 @@ def subject_account(value):
 
 
 def _account_evidence(row, accounts):
+    if row.contribution_type == "reported_quote":
+        return False
     linked = False
     for platform, account in accounts:
         if row.platform != platform:
@@ -127,6 +130,8 @@ def admit(subject, report, records, gaps, *, anchors=(), person=False, accounts=
             children[parent].append(key)
 
     grounded = _grounded(subject, report, rows, children, anchors, person, accounts, include)
+    # Resolve repeats against all public provenance before filtering old reports.
+    attribute(list(rows.values()), subject)
     current = set()
     for key in grounded:
         row = rows[key]
@@ -134,14 +139,21 @@ def admit(subject, report, records, gaps, *, anchors=(), person=False, accounts=
         if day is None:
             gaps.setdefault(row.platform, set()).add(
                 "Some relevant records lacked a verifiable publication date.")
-        elif start <= day:
+        elif start <= day and not row.metadata.get("quoted_year"):
             current.add(key)
 
     retained = _reachable(current, parents) & grounded
     # Keep the origin of a grounded assessment traceable even when the
     # assessment itself introduced the subject. The origin is context only.
-    quoted = {rows[key].metadata.get("quoted_id") for key in retained}
-    retained.update(quoted & rows.keys())
+    retained.update(key for key in grounded if rows[key].metadata.get("quoted_year")
+                    and rows[key].parent_id in retained)
+    provenance = {}
+    for key, row in rows.items():
+        links = [row.metadata.get("quoted_id"), row.metadata.get("quoted_origin_id")]
+        if row.contribution_type == "reported_quote":
+            links.append(row.parent_id)
+        provenance[key] = [link for link in links if link in rows]
+    retained = _reachable(retained, provenance)
     for key in retained:
         rows[key].metadata["window_role"] = "current" if key in current else "context"
     return [rows[key] for key in sorted(retained)]

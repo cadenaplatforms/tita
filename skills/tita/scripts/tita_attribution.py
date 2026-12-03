@@ -2,6 +2,9 @@
 from collections import defaultdict
 import re
 
+from contributions import Contribution, stable_id
+from tita_quotes import REPORTING_VERB, date_evidence, introduction, named_quotes, report_assessment
+
 
 def _role(record, subject, words, parent):
     if record.metadata.get("subject_voice"):
@@ -16,8 +19,8 @@ def _role(record, subject, words, parent):
             before = parent.original_text[:match.start()]
             suffix = parent.original_text[match.end():]
             label = rf"(?<![\w-]){company}(?:['’]s)?\s+{title}\s+{name}\b"
-            evidence = (re.search(rf"{label}\s+{_VERB}\s*[:,]?\s*$", before, re.I)
-                        or re.match(rf"^\s*[,—-]?\s*{_VERB}\s+{label}", suffix, re.I))
+            evidence = (re.search(rf"{label}\s+{REPORTING_VERB}\s*[:,]?\s*$", before, re.I)
+                        or re.match(rf"^\s*[,—-]?\s*{REPORTING_VERB}\s+{label}", suffix, re.I))
             if evidence:
                 return evidence["role"].casefold(), subject, evidence[0].strip()
     if (record.contribution_type == "review" and record.metadata.get("verified_purchase") is True
@@ -74,7 +77,6 @@ def _speaker_keys(records):
 # quotes and Markdown quotations are common in native forum/social text.
 _QUOTED = re.compile(r'“([^“”]+)”|"([^"\n]+)"|«([^«»]+)»|(?m:^>[ \t]?([^\n]+))')
 _URL = re.compile(r'https?://\S+')
-_VERB = r"(?:said|says|wrote|writes|dijo|disse|escribió)"
 
 
 def _normalized(text):
@@ -89,8 +91,8 @@ def _assessment(text, speaker):
     if name:
         if re.fullmatch(rf"@?{name}", words, re.I):
             return None
-        words = re.sub(rf"(?i)(?:^|\s)@?{name}\s+{_VERB}\s*[:,]?$", "", words).strip()
-        words = re.sub(rf"(?i)^(?:{_VERB}\s+@?{name}|@?{name}\s+{_VERB})\b[,.:\s]*", "", words).strip()
+        words = re.sub(rf"(?i)(?:^|\s)@?{name}\s+{REPORTING_VERB}\s*[:,]?$", "", words).strip()
+        words = re.sub(rf"(?i)^(?:{REPORTING_VERB}\s+@?{name}|@?{name}\s+{REPORTING_VERB})\b[,.:\s]*", "", words).strip()
     return words if words and words in text and re.search(r"\w", words) else None
 
 
@@ -101,17 +103,15 @@ def _quote_parts(row, by_id, word_index):
     if row.contribution_type == "repost":
         return ref, "repetition", None
     target = by_id.get(ref)
-    if ref and target and target.original_text and target.original_text in text:
-        before, _, after = text.partition(target.original_text)
-        # Quote delimiters belong to the embedded statement, not the poster.
-        pieces = (before.rstrip('“"«'), after.lstrip('”"»'))
-        words = max((_assessment(s, _speaker(target)) or "" for s in pieces), key=len)
-        return ref, "assessment" if words else "repetition", words or None
-    parts, refs, end = [], [], 0
+    parts, refs, introductions, end = [], [], [], 0
     for match in _QUOTED.finditer(text):
         quote = next(group for group in match.groups() if group is not None)
         candidates = word_index.get(_normalized(quote), ())
-        if not candidates and not ref:
+        intro = introduction(text, match)
+        introductions.append(intro)
+        if intro and intro[0]:
+            candidates = [item for item in candidates if (_speaker(item) or "").casefold() == intro[0].casefold()]
+        if not candidates and not ref and not intro:
             # A standalone quotation still belongs to an unidentified speaker.
             # Quotation marks around a product name inside a sentence do not.
             if _assessment(text[:match.start()] + text[match.end():], None):
@@ -120,17 +120,57 @@ def _quote_parts(row, by_id, word_index):
         speaker = _speaker(candidate) if candidate else None
         if not target and any((_speaker(r) or "").casefold() != (speaker or "").casefold() for r in candidates):
             candidate, speaker = None, None
-        parts.append(_assessment(text[end:match.start()], speaker))
-        end = match.end()
+        start_quote, end_quote = intro[1:] if intro else match.span()
+        parts.append(_assessment(text[end:start_quote], speaker))
+        end = end_quote
         refs.append(ref or (candidate.id if candidate else None))
     if refs:
         parts.append(_assessment(text[end:], speaker))
-        words = max(filter(None, parts), key=len, default=None)
+        if all(introductions):
+            words = report_assessment(text, introductions)
+        else:
+            words = max(filter(None, parts), key=len, default=None)
         return refs[0] if len(set(refs)) == 1 else None, "assessment" if words else "repetition", words
+    if ref and target and target.original_text and target.original_text in text:
+        before, _, after = text.partition(target.original_text)
+        # Quote delimiters belong to the embedded statement, not the poster.
+        pieces = (before.rstrip('“"«'), after.lstrip('”"»'))
+        words = max((_assessment(s, _speaker(target)) or "" for s in pieces), key=len)
+        return ref, "assessment" if words else "repetition", words or None
     if ref:
         words = _assessment(text, None)
         return ref, "assessment" if words else "repetition", words
     return None, "original", text
+
+
+def add_social_quotes(records):
+    """Keep the named source of reported speech even when only a social post was retrieved."""
+    known = {((_speaker(row) or "").casefold(), _normalized(row.original_text)) for row in records.values()}
+    additions = {}
+    for row in records.values():
+        if (row.contribution_type not in {"post", "quote_post", "comment", "reply", "caption", "review"}
+                or row.metadata.get("is_bot") or row.metadata.get("context_only")):
+            continue
+        for quote, speaker in named_quotes(row.original_text):
+            words = next(part for part in quote.groups() if part is not None)
+            dating = date_evidence(row.original_text, quote)
+            if not dating and (speaker.casefold(), _normalized(words)) in known:
+                continue
+            cid = stable_id(row.platform, "reported_quote", None, parent_id=row.id, text=words, author=speaker)
+            additions[cid] = Contribution(
+                cid, row.platform, "reported_quote", words, author=speaker, published_at=row.published_at,
+                source_url=row.source_url, source_link_kind=row.source_link_kind, parent_id=row.id,
+                partial=row.partial, metadata={"quoted_speaker": speaker, "date_basis": "report_publication",
+                                               **dating})
+    records.update(additions)
+
+
+def _provenance_order(row):
+    published = row.published_at or "~"
+    year = row.metadata.get("quoted_year")
+    # A report describing an earlier year proves the words existed by that year's end.
+    latest = min(published, f"{year}-12-31") if year else published
+    return latest, published, row.partial, row.id
 
 
 def attribute(records, subject):
@@ -138,7 +178,7 @@ def attribute(records, subject):
     by_id = {row.id: row for row in records}
     word_index = defaultdict(list)
     reported = {}
-    for row in sorted(records, key=lambda r: (r.published_at or "~", r.partial, r.id)):
+    for row in sorted(records, key=_provenance_order):
         if row.contribution_type == "reported_quote" and _speaker(row):
             # A reprint can have a new URL, publication date and byline.
             reported.setdefault((row.author.casefold(), _normalized(row.original_text)), row.id)
@@ -173,6 +213,8 @@ def attribute(records, subject):
                 ref, relation, words = first, "repetition", None
         else:
             ref, relation, words = _quote_parts(row, by_id, word_index)
+        if row.contribution_type in {"report", "report_excerpt"} and row.metadata.get("assessment"):
+            relation, words = "assessment", row.metadata["assessment"]
         if row.metadata.get("context_only") or row.metadata.get("is_bot"):
             relation, words = "context", None
         if ref:

@@ -5,6 +5,7 @@ from urllib.parse import parse_qsl, urlsplit
 from contributions import Contribution, stable_id
 from lib import amazon, arxiv, grounding, meta_ads, news_rss, public_host
 from tita_html import BodyText
+from tita_quotes import QUOTED, date_evidence, introduction, report_assessment
 
 
 def _text(value):
@@ -57,20 +58,6 @@ def _reviews(event, payload, context):
                            title=_text(row.get("review_header")), metadata=metadata)
 
 
-# Recognize an explicit, adjacent named-speaker attribution only. Keep every
-# other quotation in the original report with its byline, without guessing.
-_QUOTE = re.compile(r'“([^“”]+)”|"([^"\n]+)"|«([^«»]+)»')
-_WORD = r"[A-ZÀ-ÖØ-Þ][^\W\d_]*(?:[-’'][^\W\d_]+)*"
-_NAME = rf"(?P<name>{_WORD}(?:[ \t]+{_WORD}){{0,3}})"
-_VERB = r"(?:said|wrote|says|writes|told us|dijo|afirmó|escribió|disse|afirmou)"
-_BEFORE = re.compile(rf"(?<![\w’'-]){_NAME}\s+{_VERB}\s*[:,]?\s*$")
-_ROLE = r"(?:customer|employee|spokesperson|representative|reporter|journalist)"
-_AFTER = re.compile(
-    rf"^\s*[,—-]?\s*(?:{_VERB}\s+(?:(?:{_WORD}\s+)?{_ROLE}\s+)?"
-    rf"{_NAME}(?=\s*[,.;:!?—)]|$)|(?P<after>{_WORD}(?:[ \t]+{_WORD}){{0,3}})\s+{_VERB}\b)"
-)
-
-
 def _byline(row):
     value = row.get("author") or row.get("byline")
     return _text(value.get("name")) if isinstance(value, dict) else _text(value)
@@ -95,27 +82,22 @@ def _passage(platform, wording, *, title, url, date, author, publisher, partial)
     kind = "report_excerpt" if partial else "report"
     cid = stable_id(platform, kind, None, url=url, text=wording, author=author)
     evidence = {"publisher": publisher, "article_author": author}
-    quotes = list(_QUOTE.finditer(wording))
+    quotes = list(QUOTED.finditer(wording))
+    introductions = [introduction(wording, quote) for quote in quotes]
+    assessment = report_assessment(wording, introductions) if author and quotes else None
     yield Contribution(cid, platform, kind, wording, author=author, published_at=date,
                        source_url=url, source_link_kind="direct", title=title, partial=partial,
-                       metadata={**evidence, "context_only": bool(quotes) or not author})
-    for quote in quotes:
-        match = _BEFORE.search(wording[max(0, quote.start() - 250):quote.start()])
-        if match:
-            speaker = match["name"]
-        else:
-            match = _AFTER.match(wording[quote.end():quote.end() + 250])
-            if not match:
-                continue
-            speaker = match["name"] or match["after"]
-        if speaker.casefold() in {"i", "he", "she", "they", "we", "it", "él", "ella"}:
+                       metadata={**evidence, "context_only": (bool(quotes) and not assessment) or not author,
+                                 "assessment": assessment})
+    for quote, intro in zip(quotes, introductions):
+        if not intro or not (speaker := intro[0]):
             continue
         words = next(group for group in quote.groups() if group is not None)
         qid = stable_id(platform, "reported_quote", None, url=url, text=words, author=speaker)
         yield Contribution(qid, platform, "reported_quote", words, author=speaker,
                            published_at=date, source_url=url, source_link_kind="direct",
                            parent_id=cid, title=title, partial=partial,
-                           metadata={**evidence, "quoted_speaker": speaker,
+                           metadata={**evidence, **date_evidence(wording, quote), "quoted_speaker": speaker,
                                      "date_basis": "report_publication"})
 
 

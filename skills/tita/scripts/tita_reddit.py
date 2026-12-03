@@ -149,7 +149,7 @@ def decode(event, payload, context):
         body = BodyText()
         body.feed(fragment)
         body.close()
-        comment = _record(dict(id=payload["comment_id"], body="".join(body.parts),
+        comment = _record(dict(id=payload["comment_id"], body="".join(body.parts), author=payload.get("author"),
                                created_utc=payload["comment_created_utc"], score=payload["comment_score"],
                                permalink=payload["permalink"]), parent_url=url, partial=True)
         if comment:

@@ -558,6 +558,11 @@ def parse_comments(text: str) -> list[dict[str, Any]]:
         })
         if source_capture.active():
             hits[-1]["source_html"] = fragment.rsplit("</div>", 1)[0]
+            if 0 <= content_at < body_at:
+                byline = re.search(r'<a\b[^>]*\baria-label="Author:\s*([^"]+)"',
+                                   chunk[content_at:body_at], re.I)
+                if byline:
+                    hits[-1]["author"] = _html.unescape(byline[1]).strip()
     return hits
 
 

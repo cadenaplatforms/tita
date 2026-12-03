@@ -14,6 +14,8 @@ def test_sibling_install_discovers_both_skills_and_loads_engine(tmp_path):
     discovered = {p.parent.name: p.read_text() for p in install.glob("*/SKILL.md")}
     assert set(discovered) >= {"tita", "last30days"}
     assert "name: tita\n" in discovered["tita"] and "scripts/tita.py" in discovered["tita"]
+    assert "LAST30DAYS_HOST=grok-bot" in discovered["tita"]
+    assert "unset LAST30DAYS_X_HOST_LANE" in discovered["tita"]
     assert "name: last30days\n" in discovered["last30days"]
     proc = subprocess.run([sys.executable, "-I", str(install / "tita/scripts/tita.py"), "--help"],
                           cwd=tmp_path, capture_output=True, text=True)

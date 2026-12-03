@@ -113,3 +113,34 @@ def test_search_comments_wait_for_public_visibility_and_keep_paragraphs():
     assert all("unixporn" in row.source_url for row in records)
     assert all(row.partial for row in records)
     assert any(row.metadata.get("source_html") for row in records if row.contribution_type == "comment")
+
+
+def test_public_search_card_bylines_reach_the_saved_archive(monkeypatch, tmp_path):
+    import tita
+    from lib import reddit_public
+
+    html = (ROOT / "fixtures/reddit_session_comments.html").read_text()
+    session = SimpleNamespace(alive=False, named=frozenset(),
+                              is_public_sub=lambda sub: sub in {"unixporn", "kde", "neovim"})
+    def recorded(*args, **kwargs):
+        found = reddit_session.Discovery()
+        reddit_session._comment_hits(session, html, found)
+        reddit_session.hydrator(session, found, deadline=None)(found.refs)
+        return []
+    monkeypatch.setattr(reddit_public, "search_reddit_public", recorded)
+    monkeypatch.setattr(env, "get_config", lambda: {"LAST30DAYS_DEFAULT_SEARCH": "reddit", "FROM_BROWSER": "off"})
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("LAST30DAYS_CONFIG_DIR", str(tmp_path / "config"))
+    # Run once per public parent title so all four relevant cards reach the archive.
+    subjects = {hit["title"] for hit in reddit_session.parse_comments(html)}
+    captured = {}
+    for i, subject in enumerate(subjects):
+        destination = tmp_path / str(i)
+        assert tita.main([subject, "--save-dir", str(destination), "--as-of", "2026-11-30"]) == 0
+        archive, = destination.rglob("archive.jsonl")
+        for line in archive.read_text().splitlines():
+            row = json.loads(line)
+            if row["contribution_type"] == "comment":
+                captured[row["native_id"]] = row["author"]
+    assert captured == {"t1_19so7pzf8h8v6": "True_Extreme6205", "t1_19so2yy20amip": "throttlemeister",
+                        "t1_19snuxwudt5a9": "IGTHSYCGTH", "t1_19sntogjj36yr": "IGTHSYCGTH"}

@@ -16,7 +16,7 @@ from last30days import resolve_requested_sources
 from lib import dates, env, person, pipeline, schema, source_capture, x_envelope
 
 from contributions import merge_observations
-from tita_attribution import attribute
+from tita_attribution import add_social_quotes
 from tita_brief import render_brief
 import tita_admission
 import tita_forums
@@ -35,7 +35,6 @@ DECODERS = {
 
 
 def save_outputs(directory, subject, report, records, gaps=None):
-    attribute(records, subject)
     directory.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=".tita-", dir=directory))
     try:
@@ -49,6 +48,30 @@ def save_outputs(directory, subject, report, records, gaps=None):
     finally:
         if temp.exists():
             shutil.rmtree(temp)
+
+
+def record_browser_coverage(config, requested_sources, report, gaps):
+    """Disclose configured discovery routes unavailable to this public run."""
+    if env.x_policy(config).official_only or (config.get("FROM_BROWSER") or "").strip().lower() == "off":
+        return
+    missing = {}
+    if env.cookie_extraction_browsers(config):
+        if env.x_backend_pin(config) in {"", "bird"}:
+            missing["x"] = "The configured browser session was not used for X."
+        if not env.is_truthsocial_available(config):
+            missing["truthsocial"] = "The configured browser session was not used for Truth Social."
+    if env.reddit_consent_state(config) == "granted" and config.get(env.REDDIT_FROM_BROWSER_VAR):
+        missing["reddit"] = "The configured Reddit browser session was not used."
+    excluded = env.exclude_sources(config)
+    for source, detail in missing.items():
+        if source in excluded or (requested_sources is not None and source not in requested_sources):
+            continue
+        outcome = report.source_status.get(source)
+        if source != "reddit" and outcome and outcome.attempted:
+            continue
+        report.source_status.setdefault(source, schema.SourceOutcome(source, schema.SKIPPED_UNCONFIGURED,
+                                                                     attempted=False))
+        gaps.setdefault(source, set()).add(detail)
 
 
 def main(argv=None):
@@ -112,10 +135,12 @@ def main(argv=None):
             skipped = {source: schema.SourceOutcome(source, schema.SKIPPED_UNCONFIGURED, attempted=False)
                        for source in requested_sources or ()}
             report = SimpleNamespace(range_from=start, range_to=end, source_status=skipped)
+    record_browser_coverage(config, requested_sources, report, gaps)
     for source in requested_sources or ():
         if source not in report.source_status:
             report.source_status[source] = schema.SourceOutcome(source, schema.PARTIAL, attempted=False)
             gaps.setdefault(source, set()).add("The run recorded no retrieval outcome for this requested source.")
+    add_social_quotes(records)
     identity = dict(anchors=args.identity_anchor, person=args.person, accounts=args.subject_account)
     if args.prepare_review:
         from tita_review import prepare

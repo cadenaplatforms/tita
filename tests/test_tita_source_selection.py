@@ -53,3 +53,24 @@ def test_overlapping_paths_keep_native_quote_relation_and_available_provenance(m
     assert record["original_text"] == "Acme helped me."
     assert record["metadata"]["quoted_id"] == "x:12"
     assert record["author"] == "sol" and record["published_at"] == "2026-10-29"
+
+
+def test_default_public_run_documents_configured_browser_only_coverage(monkeypatch, tmp_path):
+    from lib import reddit_public
+
+    def config():
+        return {"FROM_BROWSER": "firefox", "BROWSER_CONSENT": "true", "REDDIT_BROWSER_CONSENT": "true",
+                "REDDIT_FROM_BROWSER": "firefox", "LAST30DAYS_X_BACKEND": "bird",
+                "EXCLUDE_SOURCES": ",".join(set(pipeline.KNOWN_SEARCH_SOURCES) - {"reddit", "x", "truthsocial"})}
+    monkeypatch.setattr(env, "get_config", config)
+    monkeypatch.setattr(reddit_public, "search_reddit_public", lambda *a, **kw: [])
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("LAST30DAYS_CONFIG_DIR", str(tmp_path / "config"))
+    assert tita.main(["Acme", "--save-dir", str(tmp_path), "--as-of", "2026-11-30"]) == 0
+    brief = next(tmp_path.rglob("brief.md")).read_text()
+    for source in ("x", "truthsocial"):
+        line, = [line for line in brief.splitlines() if line.startswith(f"- {source} —")]
+        assert "(not checked)" in line and "browser session" in line
+    reddit, = [line for line in brief.splitlines() if line.startswith("- reddit —")]
+    assert "browser session" in reddit and "(not checked)" not in reddit
