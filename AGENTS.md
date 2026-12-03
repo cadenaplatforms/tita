@@ -2,6 +2,8 @@
 
 Tita is Cadena’s fork of last30days. Its research question is “What are people saying about this person, company, or other entity?” When designing adaptations, distinguish the subject’s own statements from what others say about the subject. The current runtime is the inherited `/last30days` skill.
 
+For ticket creation, triage, specs and implementation sub-issues, follow the [Tita issue tracker guide](agents/issue-tracker.md).
+
 ## Inherited skill
 
 Agent Skills package for researching any topic across Reddit, X, YouTube, and web. Installable across Claude Code (most common host), Codex, Cursor, GitHub Copilot, Gemini CLI, Grok (xAI), and 50+ other [Agent Skills](https://agentskills.io) hosts. Python scripts with multi-source search aggregation.
