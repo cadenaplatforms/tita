@@ -83,6 +83,8 @@ def main(argv=None):
     parser.add_argument("--subject-account", action="append", default=[], metavar="PLATFORM:ACCOUNT",
                         type=tita_admission.subject_account,
                         help="Confirmed public handle or native account ID (repeatable)")
+    parser.add_argument("--prepare-review", action="store_true",
+                        help="Stage retrieved candidates privately for relevance review before saving")
     args = parser.parse_args(argv)
     subject = args.subject.strip()
     if not subject:
@@ -124,9 +126,18 @@ def main(argv=None):
                 parser.error(str(exc))
         report = pipeline.run(topic=subject, config=config, depth="default",
                               requested_sources=requested_sources, as_of_date=args.as_of, x_posts=x_posts)
-    admitted = tita_admission.admit(subject, report, records, gaps,
-                                    anchors=args.identity_anchor, person=args.person,
-                                    accounts=args.subject_account)
+    identity = dict(anchors=args.identity_anchor, person=args.person, accounts=args.subject_account)
+    if args.prepare_review:
+        from tita_review import prepare
+
+        print(prepare(Path(directory), subject, report, records, gaps, identity))
+        return 0
+    return finish_run(Path(directory), subject, report, records, gaps, identity)
+
+
+def finish_run(directory, subject, report, records, gaps, identity, *, include=frozenset(), exclude=frozenset()):
+    admitted = tita_admission.admit(subject, report, records, gaps, **identity,
+                                    include=include, exclude=exclude)
     for platform, reasons in gaps.items():
         status = report.source_status.setdefault(platform, schema.SourceOutcome(platform, schema.PARTIAL))
         if status.state in {"ok", schema.NO_RESULTS}:
