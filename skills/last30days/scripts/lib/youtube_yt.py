@@ -82,7 +82,7 @@ def _add_transcript_fetch_stats(**counts: int) -> None:
 # Max words to keep from each transcript
 TRANSCRIPT_MAX_WORDS = 5000
 
-from . import bounded_get, dates, health, http, log, public_host, subproc
+from . import bounded_get, dates, health, http, log, public_host, source_capture, subproc
 from .query import infer_query_intent
 
 from .relevance import token_overlap_relevance as _compute_relevance
@@ -884,6 +884,17 @@ def _count_in_window(items: List[Dict[str, Any]], from_date: str, to_date: str) 
     return sum(1 for i in items if i["date"] and from_date <= i["date"] <= to_date)
 
 
+def capture_ytdlp_video(platform: str, raw: dict) -> None:
+    """Pass only public publication fields, never media URLs or yt-dlp HTTP options."""
+    if source_capture.active():
+        keys = ("id", "title", "description", "channel", "channel_id", "uploader", "uploader_id",
+                "timestamp", "upload_date", "webpage_url", "like_count")
+        source_capture.emit(platform, "videos", [{key: raw[key] for key in keys if key in raw}])
+        if isinstance(raw.get("comments"), list):
+            source_capture.emit(platform, "comments", raw["comments"], id=raw.get("id"),
+                                url=raw.get("webpage_url"), channel_id=raw.get("channel_id"))
+
+
 def _parse_search_stdout(stdout: str, core_topic: str) -> List[Dict[str, Any]]:
     """Parse yt-dlp ``--dump-json`` lines into video items."""
     items = []
@@ -912,6 +923,7 @@ def _parse_search_stdout(stdout: str, core_topic: str) -> List[Dict[str, Any]]:
         if upload_date and len(upload_date) == 8:
             date_str = f"{upload_date[:4]}-{upload_date[4:6]}-{upload_date[6:8]}"
 
+        capture_ytdlp_video("youtube", video)
         description = str(video.get("description", ""))[:500]
         items.append({
             "video_id": video_id,
@@ -1364,6 +1376,8 @@ def _fetch_transcript_direct(
     if not vtt_text or not vtt_text.strip():
         return None
 
+    if status is not None and source_capture.active():
+        status["tita_translated"] = bool(urllib.parse.parse_qs(parsed_base.query).get("tlang"))
     return vtt_text
 
 
@@ -1760,6 +1774,8 @@ def fetch_transcript(
         _log(f"Refused invalid YouTube video_id: {video_id!r}")
         return None
     raw_vtt = None
+    if source_capture.active() and status is None:
+        status = {}
     skip_ytdlp = False
     ssh_host = _ytdlp_ssh_host()
     # A bot-check or 429 already happened in this search. More yt-dlp calls
@@ -1817,6 +1833,8 @@ def fetch_transcript(
         )
 
     if raw_vtt:
+        source_capture.emit("youtube", "transcript", raw_vtt, id=video_id,
+                            translated=bool((status or {}).get("tita_translated")))
         transcript = _clean_vtt(raw_vtt)
         # Truncate to max words
         words = transcript.split()
@@ -1854,6 +1872,7 @@ def fetch_transcript(
                 status["sc_rescued"] = True
             return sc_transcript
 
+    source_capture.emit("youtube", "gap", "A video transcript was unavailable.")
     _log(f"No transcript available for {video_id}")
     return None
 
@@ -2332,6 +2351,7 @@ def _ytdlp_comments_result(
 
     # Request top-level parents only (0 replies, 0 replies per thread) with a
     # small buffer so empty-text entries do not starve the requested cap.
+    source_capture.emit("youtube", "gap", "The yt-dlp comment request covers top-level comments only.")
     fetch_cap = max_comments + 2
     cmd = _wrap_ytdlp_cmd([
         "yt-dlp",
@@ -2367,6 +2387,8 @@ def _ytdlp_comments_result(
         _log(f"yt-dlp comment JSON payload was not an object for {video_id}")
         return [], False
 
+    if source_capture.active():
+        capture_ytdlp_video("youtube", {**payload, "id": video_id})
     raw_comments = payload.get("comments")
     if not isinstance(raw_comments, list):
         raw_comments = []
@@ -2448,6 +2470,7 @@ def _fetch_video_comments(
         return []
 
     if not token or _sc_spend_blocked(f"comments for {video_id}"):
+        source_capture.emit("youtube", "gap", "Comments were unavailable for a video.")
         return []
 
     video_url = _youtube_watch_url(video_id)
@@ -2461,10 +2484,13 @@ def _fetch_video_comments(
             **_sc_request_bounds(),
         )
     except Exception as exc:
+        source_capture.emit("youtube", "gap", "The keyed YouTube comment request failed for a video.")
         _log(f"Comment fetch error for {video_id}: {exc}")
         return []
 
     raw_comments = data.get("comments", data.get("data", []))
+    source_capture.emit("youtube", "comments", raw_comments, id=video_id,
+                        more=bool(data.get("continuationToken") or data.get("continuation")))
     comments = []
     for c in raw_comments[:max_comments]:
         text = c.get("text") or c.get("body") or c.get("content", "")
@@ -2569,6 +2595,7 @@ def search_youtube_sc(
 
     # Parse into normalized items
     items = []
+    source_capture.emit("youtube", "videos", raw_items, partial=True)
     for i, raw in enumerate(raw_items[:count]):
         video_id = (
             raw.get("id") or raw.get("video_id") or raw.get("videoId") or ""
@@ -2779,6 +2806,8 @@ def _sc_fetch_transcript(video_id: str, token: str) -> Optional[str]:
         _warn_low_sc_credits(data)
 
         transcript = data.get("transcript")
+        source_capture.emit("youtube", "transcript", transcript, id=video_id, language=language,
+                            translated=data.get("is_translated") is True)
         if isinstance(transcript, list):
             transcript = " ".join(_sc_segment_text(seg) for seg in transcript).strip()
         if not isinstance(transcript, str):

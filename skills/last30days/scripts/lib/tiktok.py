@@ -16,7 +16,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Set
 
-from . import dates, http, log
+from . import dates, http, log, source_capture
 
 SCRAPECREATORS_BASE = "https://api.scrapecreators.com/v1/tiktok"
 
@@ -235,6 +235,7 @@ def _hashtag_search(
 
     raw_items = data.get("aweme_list") or data.get("data") or []
     _log(f"  -> {len(raw_items)} results for #{hashtag}")
+    source_capture.emit("tiktok", "videos", raw_items)
     return raw_items
 
 
@@ -277,6 +278,7 @@ def _profile_videos(
 
     raw_items = data.get("aweme_list") or data.get("data") or []
     _log(f"  -> {len(raw_items)} videos from @{handle}")
+    source_capture.emit("tiktok", "videos", raw_items)
     return raw_items[:count]
 
 
@@ -335,6 +337,7 @@ def search_tiktok(
             info = entry.get("aweme_info", entry)
             raw_items.append(info)
 
+    source_capture.emit("tiktok", "videos", raw_items)
     # Limit to configured count
     raw_items = raw_items[:config["results_per_page"]]
 
@@ -426,6 +429,9 @@ def fetch_captions(
                     cancel=cancel,
                 )
             transcript = data.get("transcript")
+            source_capture.emit("tiktok", "transcript", transcript, id=vid, url=url,
+                                publisher=item.get("author_name"), date=item.get("date"),
+                                translated=data.get("is_translated") is True)
             if transcript:
                 if isinstance(transcript, list):
                     transcript = " ".join(str(s) for s in transcript)
@@ -440,6 +446,7 @@ def fetch_captions(
         except http.DeadlineExceeded:
             raise
         except Exception as e:
+            source_capture.emit("tiktok", "gap", "A video transcript request failed.")
             _log(f"Transcript fetch failed for {vid}: {e}")
 
     got = sum(1 for v in captions.values() if v)
@@ -685,10 +692,13 @@ def _fetch_post_comments(
     except http.DeadlineExceeded:
         raise
     except Exception as exc:
+        source_capture.emit("tiktok", "gap", "The keyed TikTok comment request failed for a post.")
         _log(f"Comment fetch error for {post_url}: {exc}")
         return []
 
     raw_comments = data.get("comments") or data.get("data") or []
+    source_capture.emit("tiktok", "comments", raw_comments, url=post_url, creator=creator,
+                        more=data.get("has_more"), total=data.get("total"))
     return _normalize_comments(raw_comments, max_comments, creator)
 
 
@@ -731,9 +741,12 @@ def _fetch_public_comments(
     except http.DeadlineExceeded:
         raise
     except Exception as exc:
+        source_capture.emit("tiktok", "gap", "The public TikTok comment request failed for a post.")
         _log(f"Public comment fetch error for {post_url}: {exc}")
         return []
     raw_comments = data.get("comments") if isinstance(data, dict) else None
+    source_capture.emit("tiktok", "comments", raw_comments, url=post_url, creator=creator,
+                        more=data.get("has_more") if isinstance(data, dict) else None)
     return _normalize_comments(raw_comments or [], max_comments, creator)
 
 

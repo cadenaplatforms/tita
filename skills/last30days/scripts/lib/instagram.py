@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Set
 from urllib.parse import urlsplit
 
-from . import dates, health, http, log
+from . import dates, health, http, log, source_capture
 from .query import infer_query_intent
 from .relevance import token_overlap_relevance as _compute_relevance
 
@@ -365,12 +365,14 @@ def _user_reels(
 
     # User-reels responses wrap each reel in a ``media`` envelope, while
     # other Instagram endpoints already return flat reel dictionaries.
-    return [
+    reels = [
         item["media"]
         if isinstance(item, dict) and isinstance(item.get("media"), dict)
         else item
         for item in raw_items
     ]
+    source_capture.emit("instagram", "videos", reels)
+    return reels
 
 
 def _normalize_google_post(
@@ -385,6 +387,10 @@ def _normalize_google_post(
     media = data.get("xdt_shortcode_media")
     if not isinstance(media, dict):
         return None
+
+    for field in ("edge_media_to_parent_comment", "edge_media_to_comment"):
+        if isinstance(media.get(field), dict):
+            source_capture.emit("instagram", "comment_edges", media[field], url=url)
 
     caption = media.get("caption")
     if not caption:
@@ -695,6 +701,8 @@ def search_instagram(
         return {"items": [], "error": detail,
                 "_error_state": min(states, key=lambda state: health.FAILURE_SPECIFICITY.get(state, 9))}
 
+    source_capture.emit("instagram", "videos", raw_items)
+
     # Limit to configured count
     raw_items = raw_items[:config["results_per_page"]]
 
@@ -800,6 +808,9 @@ def fetch_captions(
                     **_request_options(transcript_timeout, deadline, cancel),
                 )
             transcripts = data.get("transcripts") or []
+            source_capture.emit("instagram", "transcript", transcripts, id=vid, url=url,
+                                publisher=item.get("author_name"), date=item.get("date"),
+                                translated=data.get("is_translated") is True)
             if transcripts and isinstance(transcripts, list):
                 transcript_text = " ".join(
                     t.get("text", "") for t in transcripts
@@ -812,6 +823,7 @@ def fetch_captions(
                     captions[vid] = transcript_text
                     item["caption_is_transcript"] = True
         except Exception as e:
+            source_capture.emit("instagram", "gap", "A reel transcript request failed.")
             _log(f"Transcript fetch failed for {vid}: {e}")
 
     got = sum(1 for v in captions.values() if v)
@@ -1070,10 +1082,13 @@ def _fetch_post_comments(
             **_request_options(30, deadline, cancel),
         )
     except Exception as exc:
+        source_capture.emit("instagram", "gap", "Instagram comment retrieval failed for a post.")
         _log(f"Comment fetch error for {post_url}: {exc}")
         return []
 
     raw_comments = data.get("comments") or data.get("data") or []
+    source_capture.emit("instagram", "comments", raw_comments, url=post_url, creator=creator,
+                        more=bool(data.get("cursor") or data.get("has_more_comments")))
     # Sort by like count desc so normalize sees the highest-signal first.
     raw_comments = sorted(
         raw_comments,
