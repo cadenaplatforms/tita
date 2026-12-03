@@ -123,34 +123,6 @@ def test_json_requests_load_the_structured_contract_without_agent_flag():
     assert "--json-profile=raw" in contract
 
 
-@pytest.fixture(scope="module")
-def packaged_skill(tmp_path_factory):
-    checkout = tmp_path_factory.mktemp("skill package source")
-    skill = checkout / "skills" / "last30days"
-    shutil.copytree(SKILL_ROOT, skill, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    shutil.copy2(ROOT / ".gitattributes", checkout / ".gitattributes")
-    git_home = checkout / "git-home"
-    git_home.mkdir()
-    env = {
-        **os.environ,
-        "HOME": str(git_home),
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_CONFIG_NOSYSTEM": "1",
-    }
-    for command in (
-        ["git", "-c", "init.templateDir=", "init", "-q"],
-        ["git", "add", "--", ".gitattributes", "skills/last30days"],
-        ["git", "-c", "user.name=Package test", "-c", "user.email=package@example.invalid",
-         "-c", "commit.gpgsign=false", "commit", "-qm", "Package current skill files"],
-        ["bash", "skills/last30days/scripts/build-skill.sh"],
-    ):
-        result = subprocess.run(command, cwd=checkout, env=env, text=True, capture_output=True)
-        assert result.returncode == 0, result.stdout + result.stderr
-    with zipfile.ZipFile(checkout / "dist" / "last30days.skill") as archive:
-        archive.extractall(checkout / "installed skills")
-    return checkout, checkout / "installed skills" / "last30days", env
-
-
 def test_skill_archive_keeps_runtime_without_development_assets(packaged_skill):
     checkout, _, _ = packaged_skill
     with zipfile.ZipFile(checkout / "dist" / "last30days.skill") as archive:
