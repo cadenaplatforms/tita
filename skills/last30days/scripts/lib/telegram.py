@@ -14,7 +14,7 @@ import os
 import re
 from typing import Any
 
-from . import auth_safety, dates, health, http, log
+from . import auth_safety, dates, health, http, log, source_capture
 from .relevance import token_overlap_relevance as _compute_relevance
 
 SCRAPECREATORS_BASE = "https://api.scrapecreators.com/v1/telegram"
@@ -145,6 +145,7 @@ def _parse_post(
     index: int,
 ) -> dict[str, Any]:
     """Parse a single Telegram post into normalized dict."""
+    source_capture.emit("telegram", "post", raw, handle=channel.get("handle"), name=channel.get("name"))
     post_id = str(raw.get("id") or f"TG{index + 1}")
     text = str(raw.get("text") or "").strip()
     url = str(raw.get("url") or "")

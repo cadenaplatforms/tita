@@ -1,7 +1,8 @@
 """Read public Reddit objects before the inherited parser selects or shortens them."""
 from datetime import datetime, timezone
-from html.parser import HTMLParser
 from urllib.parse import urlsplit
+
+from tita_html import BodyText
 
 from lib import reddit_refs, reddit_shreddit
 
@@ -99,31 +100,6 @@ def _comments(nodes, parent, url):
                          for child in reversed(replies))
 
 
-class _BodyText(HTMLParser):
-    """Render the visible text while preserving Reddit paragraph and line breaks."""
-
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-        self.separator = ""
-
-    def handle_data(self, data):
-        if self.separator and data.isspace():
-            return
-        if self.parts and self.separator:
-            self.parts.append(self.separator)
-        self.separator = ""
-        self.parts.append(data)
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "br":
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag):
-        if tag in ("p", "div", "blockquote", "pre", "li"):
-            self.separator = "\n\n"
-
-
 def _html_comments(html, context):
     starts = reddit_shreddit._index_body_divs(html)
     for match in reddit_shreddit._COMMENT_START.finditer(html):
@@ -131,7 +107,7 @@ def _html_comments(html, context):
         attr = lambda name: reddit_shreddit._attr(tag, name)
         native = attr("thingId")
         fragment = reddit_shreddit._body_for(html, native, starts, original_html=True)
-        body = _BodyText()
+        body = BodyText()
         body.feed(fragment)
         body.close()
         depth = attr("depth")
@@ -170,7 +146,7 @@ def decode(event, payload, context):
         if post:
             yield post
         fragment = payload["source_html"]
-        body = _BodyText()
+        body = BodyText()
         body.feed(fragment)
         body.close()
         comment = _record(dict(id=payload["comment_id"], body="".join(body.parts),

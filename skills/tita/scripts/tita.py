@@ -12,12 +12,15 @@ from uuid import uuid4
 RUNTIME = Path(__file__).resolve().parent
 sys.path[:0] = [str(RUNTIME), str(RUNTIME.parents[1] / "last30days" / "scripts")]
 from last30days import resolve_requested_sources
-from lib import env, pipeline, schema, source_capture
+from lib import dates, env, pipeline, schema, source_capture, x_envelope
 
+from contributions import merge_observations
 import tita_forums
 import tita_reddit
+import tita_social
+import tita_videos
 
-DECODERS = {"reddit": tita_reddit.decode, **tita_forums.DECODERS}
+DECODERS = {"reddit": tita_reddit.decode, **tita_forums.DECODERS, **tita_social.DECODERS, **tita_videos.DECODERS}
 
 
 def render_brief(subject, report, records):
@@ -63,6 +66,7 @@ def main(argv=None):
     parser.add_argument("subject", help="One named person or company")
     parser.add_argument("--save-dir", help="Parent directory for this run’s two outputs")
     parser.add_argument("--as-of", help="End of the research window (YYYY-MM-DD)")
+    parser.add_argument("--x-posts", help="Validated public posts supplied by a host X lane")
     args = parser.parse_args(argv)
     subject = args.subject.strip()
     if not subject:
@@ -87,12 +91,18 @@ def main(argv=None):
             return
         for record in decoder(event, payload, context):
             old = records.get(record.id)
-            if old is None or (old.partial, -len(old.original_text)) > (record.partial, -len(record.original_text)):
-                records[record.id] = record
+            records[record.id] = record if old is None else merge_observations(old, record)
 
     with source_capture.observe(capture):
+        x_posts = None
+        if args.x_posts:
+            try:
+                window = dates.get_date_range(30, as_of_date=args.as_of)
+                x_posts = x_envelope.read(args.x_posts, window, subject)
+            except x_envelope.EnvelopeContractError as exc:
+                parser.error(str(exc))
         report = pipeline.run(topic=subject, config=config, depth="default",
-                              requested_sources=requested_sources, as_of_date=args.as_of)
+                              requested_sources=requested_sources, as_of_date=args.as_of, x_posts=x_posts)
     for platform, reasons in gaps.items():
         status = report.source_status.setdefault(platform, schema.SourceOutcome(platform, schema.PARTIAL))
         if status.state in {"ok", schema.NO_RESULTS}:

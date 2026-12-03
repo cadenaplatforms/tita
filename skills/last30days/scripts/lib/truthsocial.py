@@ -10,7 +10,7 @@ import re
 import sys
 from typing import Any, Dict, List, Optional
 
-from . import auth_safety, http, log
+from . import auth_safety, http, log, source_capture
 
 TRUTHSOCIAL_SEARCH_URL = "https://truthsocial.com/api/v2/search"
 
@@ -140,6 +140,7 @@ def parse_truthsocial_response(response: Dict[str, Any]) -> List[Dict[str, Any]]
     """
     statuses = response.get("statuses", [])
     items = []
+    source_capture.emit("truthsocial", "posts", statuses)
 
     for i, status in enumerate(statuses):
         content_html = status.get("content") or ""

@@ -1,5 +1,5 @@
 """Tita's public archive record and cross-run identity contract."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import hashlib
 import json
 
@@ -30,3 +30,30 @@ class Contribution:
     partial: bool = False
     score: int | float | None = None
     metadata: dict = field(default_factory=dict)
+
+
+def merge_observations(left: Contribution, right: Contribution) -> Contribution:
+    """Combine two source observations of the same native contribution."""
+    def wording_quality(record):
+        # Native reference types distinguish an author's own words from a
+        # quoted original or a silent repost rendered as plain text elsewhere.
+        reference = record.contribution_type in {"repost", "quote_post"}
+        return reference, not record.partial, len(record.original_text), record.original_text
+
+    primary, other = sorted((left, right), key=wording_quality, reverse=True)
+    link = primary
+    if not link.source_url or (other.source_url and other.source_link_kind == "direct"
+                               and link.source_link_kind != "direct"):
+        link = other
+    return replace(
+        primary,
+        author=primary.author or other.author,
+        published_at=primary.published_at or other.published_at,
+        parent_id=primary.parent_id or other.parent_id,
+        title=primary.title or other.title,
+        native_id=primary.native_id or other.native_id,
+        source_url=link.source_url,
+        source_link_kind=link.source_link_kind,
+        score=primary.score if primary.score is not None else other.score,
+        metadata={**other.metadata, **primary.metadata},
+    )

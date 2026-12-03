@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from . import health, http, log
+from . import health, http, log, source_capture
 from .dates import x_date_filters
 from .relevance import token_overlap_relevance as _compute_relevance
 from .x_api import _clean_handle, is_own_post
@@ -458,6 +458,7 @@ def _execute_search(
         )
         return [], None
     items: List[Dict[str, Any]] = []
+    source_capture.emit("x", "social", tweets)
     for tweet in tweets:
         if not isinstance(tweet, dict):
             continue

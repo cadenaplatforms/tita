@@ -17,7 +17,7 @@ import time
 from typing import Any, Dict, List
 from urllib.parse import unquote, urlsplit
 
-from . import auth_safety, http, log
+from . import auth_safety, http, log, source_capture
 
 SC_BASE = "https://api.scrapecreators.com/v1/linkedin"
 
@@ -373,6 +373,7 @@ def _extract_posts(response: Any) -> List[Dict[str, Any]]:
     for key in ("posts", "items", "data", "results"):
         val = response.get(key)
         if isinstance(val, list):
+            source_capture.emit("linkedin", "posts", val)
             return val
     return []
 
@@ -430,6 +431,7 @@ def parse_linkedin_response(
     result (SC doesn't always return a usable date per post).
     """
     posts = result.get("posts") or []
+    source_capture.emit("linkedin", "posts", posts)
     items: List[Dict[str, Any]] = []
 
     for i, post in enumerate(posts):
@@ -652,6 +654,7 @@ def parse_profile_articles(
     author = str(profile.get("name") or "").strip()
     items: List[Dict[str, Any]] = []
 
+    source_capture.emit("linkedin", "articles", articles, author=author)
     for i, art in enumerate(articles):
         if not isinstance(art, dict):
             continue
@@ -778,7 +781,9 @@ def parse_person_profile(profile: Dict[str, Any]) -> Dict[str, Any]:
     titles, so nothing it returns is presented as a position.
     """
     posts: List[Dict[str, Any]] = []
-    for entry in profile.get("recentPosts") or profile.get("posts") or []:
+    entries = profile.get("recentPosts") or profile.get("posts") or []
+    source_capture.emit("linkedin", "profile_posts", entries, author=profile.get("name"))
+    for entry in entries:
         if not isinstance(entry, dict):
             continue
         activity = str(entry.get("activityType") or "").strip().lower()

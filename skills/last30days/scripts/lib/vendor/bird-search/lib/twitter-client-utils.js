@@ -384,7 +384,7 @@ export function mapTweetResult(result, quoteDepthOrOptions) {
     const options = typeof quoteDepthOrOptions === 'number'
         ? { quoteDepth: quoteDepthOrOptions }
         : (quoteDepthOrOptions ?? {});
-    const { quoteDepth = 1, includeRaw = false } = options;
+    const { quoteDepth = 1, includeRaw = false, archive = false } = options;
     const userResult = result?.core?.user_results?.result;
     const userLegacy = userResult?.legacy;
     const userCore = userResult?.core;
@@ -402,7 +402,7 @@ export function mapTweetResult(result, quoteDepthOrOptions) {
     if (quoteDepth > 0) {
         const quotedResult = unwrapTweetResult(result.quoted_status_result?.result);
         if (quotedResult) {
-            quotedTweet = mapTweetResult(quotedResult, { quoteDepth: quoteDepth - 1, includeRaw });
+            quotedTweet = mapTweetResult(quotedResult, { quoteDepth: quoteDepth - 1, includeRaw, archive });
         }
     }
     const media = extractMedia(result);
@@ -425,6 +425,19 @@ export function mapTweetResult(result, quoteDepthOrOptions) {
         media,
         article,
     };
+    if (archive) {
+        const note = result.note_tweet?.note_tweet_results?.result;
+        const sourceText = note?.text ?? note?.richtext?.text ?? note?.rich_text?.text ?? result.legacy?.full_text;
+        tweetData.sourceText = sourceText;
+        tweetData.truncated = !note && result.legacy?.truncated;
+        tweetData.isProtected = userLegacy?.protected || userResult?.privacy?.protected;
+        tweetData.quotedStatusId = result.legacy?.quoted_status_id_str;
+        const repost = unwrapTweetResult(result.legacy?.retweeted_status_result?.result);
+        tweetData.retweetedStatusId = repost?.rest_id ?? result.legacy?.retweeted_status_id_str;
+        if (repost && quoteDepth > 0) {
+            tweetData.retweetedTweet = mapTweetResult(repost, { quoteDepth: quoteDepth - 1, archive });
+        }
+    }
     if (includeRaw) {
         tweetData._raw = result;
     }
@@ -472,7 +485,7 @@ export function parseTweetsFromInstructions(instructions, quoteDepthOrOptions) {
     const options = typeof quoteDepthOrOptions === 'number'
         ? { quoteDepth: quoteDepthOrOptions }
         : (quoteDepthOrOptions ?? {});
-    const { quoteDepth = 1, includeRaw = false } = options;
+    const { quoteDepth = 1, includeRaw = false, archive = false } = options;
     const tweets = [];
     const seen = new Set();
     if (!Array.isArray(instructions)) {
@@ -494,7 +507,7 @@ export function parseTweetsFromInstructions(instructions, quoteDepthOrOptions) {
             for (const result of results) {
                 let mapped;
                 try {
-                    mapped = mapTweetResult(result, { quoteDepth, includeRaw });
+                    mapped = mapTweetResult(result, { quoteDepth, includeRaw, archive });
                 }
                 catch {
                     continue;

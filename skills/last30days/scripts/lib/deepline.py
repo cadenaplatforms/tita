@@ -26,7 +26,7 @@ import json
 import time
 from typing import Any, Dict, List, Optional
 
-from . import health, http, log
+from . import health, http, log, source_capture
 
 API_BASE = "https://code.deepline.com/api/v2/integrations"
 KEY_VAR = "DEEPLINE_API_KEY"
@@ -381,6 +381,7 @@ def parse_posts(response: Dict[str, Any]) -> Dict[str, Any]:
     """Posts and the next-page token from a ``harvestapi_get_profile_posts`` response."""
     data = _payload_data(response) or {}
     elements = data.get("elements")
+    source_capture.emit("linkedin", "posts", elements)
     posts: List[Dict[str, Any]] = []
     for element in elements if isinstance(elements, list) else []:
         if not isinstance(element, dict):
