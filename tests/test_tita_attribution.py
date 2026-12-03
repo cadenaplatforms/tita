@@ -178,3 +178,23 @@ def test_self_identification_in_spanish_and_reported_speech(monkeypatch, tmp_pat
     echo = rows["hackernews:63"]["metadata"]["attribution"]
     assert echo["origin_id"] == "hackernews:62" and echo["speaker"] == "lucia" and echo["words"] is None
     assert rows["hackernews:64"]["metadata"]["attribution"]["affiliation"] is None
+
+
+def test_news_and_accounts_quoting_the_retrieved_original_share_its_origin(monkeypatch, tmp_path):
+    words = "Acme sent me the whole kit when I only needed two screws."
+    report = {"content": f'Acme customer Sol said, “{words}” (https://news.ycombinator.com/item?id=71).',
+              "author": "Ana Ruiz",
+              "url": "https://gazette.example/repairs", "title": "Acme replacements",
+              "publisher": "Gazette", "published_at": "2026-11-27"}
+    rows = run_hn(monkeypatch, tmp_path, [
+        (71, "sol", words),
+        (72, "teo", f'Sol said: “{words}”'),
+    ], reports=[report])
+    quote, = [r for r in rows.values() if r["contribution_type"] == "reported_quote"]
+    origin = rows["hackernews:71"]["metadata"]["attribution"]
+    for r in (quote, rows["hackernews:72"]):
+        view = r["metadata"]["attribution"]
+        assert view["origin_id"] == "hackernews:71" and view["speaker_key"] == origin["speaker_key"]
+        assert view["relationship"] == "repetition" and view["words"] is None
+    assert origin["role"] == "customer"
+    assert origin["role_source_id"] == quote["id"]

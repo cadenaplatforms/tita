@@ -118,7 +118,7 @@ def _quote_parts(row, by_id, word_index):
                 continue
         candidate = target or (candidates[0] if candidates else None)
         speaker = _speaker(candidate) if candidate else None
-        if not target and any(_speaker(r) != speaker for r in candidates):
+        if not target and any((_speaker(r) or "").casefold() != (speaker or "").casefold() for r in candidates):
             candidate, speaker = None, None
         parts.append(_assessment(text[end:match.start()], speaker))
         end = match.end()
@@ -145,6 +145,24 @@ def attribute(records, subject):
             keys[row.id] = f"reported:name/{row.author.casefold()}"
         if row.original_text and not (row.metadata.get("context_only") or row.metadata.get("is_bot")):
             word_index[_normalized(row.original_text)].append(row)
+    # A report can explicitly link to the original post. Require the direct
+    # permalink, named speaker and wording before carrying an affiliation across
+    # platforms. A similar account name by itself is insufficient.
+    for row in records:
+        if row.contribution_type != "reported_quote" or not _speaker(row):
+            continue
+        label, wording = row.author.casefold(), _normalized(row.original_text)
+        parent = by_id.get(row.parent_id)
+        if not parent:
+            continue
+        links = {link.rstrip(".,;)") for link in _URL.findall(parent.original_text)}
+        matches = [item.id for item in word_index[wording] if item.contribution_type not in
+                   {"report", "report_excerpt", "reported_quote", "quote_post", "repost"}
+                   and item.source_link_kind == "direct" and item.source_url in links
+                   and (_speaker(item) or "").casefold() == label]
+        if len(matches) == 1:
+            reported[label, wording] = matches[0]
+
     repeats = {}
     for row in records:
         if row.contribution_type == "reported_quote" and _speaker(row):
@@ -169,6 +187,18 @@ def attribute(records, subject):
             "affiliation": affiliation, "role_evidence": evidence,
             "origin_id": row.id, "relationship": relation, "words": words,
         }
+    # The source introducing a quote may establish the original speaker's
+    # affiliation. Keep its archive reference so the classification is auditable.
+    for row_id, target in repeats.items():
+        row = by_id[row_id]
+        if row.contribution_type == "reported_quote" and target in by_id:
+            source = row.metadata["attribution"]
+            original = by_id[target].metadata["attribution"]
+            if source["role"] != "unknown" and original["role"] == "unknown":
+                original.update(role=source["role"], affiliation=source["affiliation"],
+                                role_evidence=source["role_evidence"], role_source_id=row_id)
+                if source["role"] == "spokesperson":
+                    by_id[target].metadata["subject_voice"] = True
     # Follow chains after every row has been annotated. Captures may arrive
     # before their quoted post or point into an incomplete/cyclic thread.
     for row_id, target in repeats.items():
