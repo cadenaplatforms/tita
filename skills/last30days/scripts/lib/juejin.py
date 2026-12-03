@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any
 
-from . import dates, http, log, signals
+from . import dates, http, log, signals, source_capture
 from .relevance import token_overlap_relevance
 
 # aid=2608 is the Juejin web client's app id; the API rejects calls without it.
@@ -178,6 +178,7 @@ def search_juejin(
             if isinstance(r, dict) and isinstance(r.get("result_model"), dict)
             and isinstance(r["result_model"].get("article_info"), dict)
         ]
+        source_capture.emit("juejin", "articles", batch)
         rows.extend(batch)
         created = [_int(row["article_info"].get("ctime")) for row in batch]
         # Pages are only loosely date-ordered, so stop early only once a whole
@@ -264,8 +265,12 @@ def _fetch_comments(article_id: str, author_id: str, deadline: float | None = No
     try:
         data = _post(COMMENTS_URL, body, deadline=deadline)
     except Exception as exc:
+        source_capture.emit("juejin", "gap", "Some article comments could not be retrieved.")
         _log(f"comments failed for article {article_id}: {exc}")
         return []
+    source_capture.emit("juejin", "comments", data.get("data"), article_id=article_id)
+    if data.get("has_more"):
+        source_capture.emit("juejin", "gap", "The comments response identified additional pages.")
     comments = []
     for row in data.get("data") or []:
         if not isinstance(row, dict):

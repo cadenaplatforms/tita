@@ -496,7 +496,8 @@ def _post_id(kind: str, url: str) -> str:
 
 
 def _item_from_ytdlp(kind: str, raw: Dict[str, Any], core_topic: str) -> Optional[Dict[str, Any]]:
-    youtube_yt.capture_ytdlp_video(kind, raw)
+    if not youtube_yt.capture_ytdlp_video(kind, raw):
+        return None
     video_id = str(raw.get("id") or "")
     if not video_id:
         return None

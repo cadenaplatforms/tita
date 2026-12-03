@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 import re
 
-from . import http, log
+from . import http, log, source_capture
 from .query import extract_core_subject
 from .relevance import token_overlap_relevance
 
@@ -147,6 +147,7 @@ def search_hackernews(
         _log(f"Search failed: {e}")
         return {"hits": [], "error": str(e)}
 
+    source_capture.emit("hackernews", "stories", raw_hits)
     qualifying_hits = [
         hit for hit in raw_hits
         if _story_count(hit.get("points")) > MIN_STORY_POINTS
@@ -437,9 +438,11 @@ def _fetch_item_comments(object_id: str, max_comments: int = 5) -> Dict[str, Any
     try:
         data = http.request("GET", url, timeout=15)
     except Exception as e:
+        source_capture.emit("hackernews", "gap", "Some Hacker News threads could not be retrieved.")
         _log(f"Failed to fetch comments for {object_id}: {e}")
         return {"comments": [], "comment_insights": []}
 
+    source_capture.emit("hackernews", "thread", data, thread=object_id)
     children = data.get("children", [])
 
     # Filter to actual comments. Prefer HN's Firebase `kids` order (#1285);

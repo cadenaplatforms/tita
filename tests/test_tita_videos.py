@@ -215,3 +215,25 @@ def test_search_result_beyond_display_cap_retains_its_embedded_comments(monkeypa
     assert remark.original_text == " 😩 " and remark.author == "sol"
     assert remark.parent_id == next(r.id for r in observed if r.source_url.endswith("/REEL11/")
                                     and r.contribution_type == "caption")
+
+
+def test_restricted_ytdlp_publication_and_its_comments_are_not_public_evidence():
+    from lib import youtube_yt
+
+    observed = []
+    raw = {"id": "abc123def45", "availability": "subscriber_only",
+           "description": "A members-only update", "channel": "Studio",
+           "comments": [{"id": "11", "author": "Viewer", "text": "Private audience reply"}]}
+    with collect(observed):
+        youtube_yt.capture_ytdlp_video("youtube", raw)
+    assert observed == []
+
+
+def test_private_instagram_media_does_not_seed_comment_collection(monkeypatch):
+    observed = []
+    reel = {"pk": "123", "code": "ABC123", "owner": {"username": "studio", "is_private": True},
+            "caption": {"text": "An update for followers"}, "taken_at": "2026-11-23T10:00:00Z"}
+    monkeypatch.setattr(http, "get", lambda *a, **k: {"reels": [reel]})
+    with collect(observed):
+        items = instagram.search_instagram("Acme", "2026-11-01", "2026-12-01", token="dummy")["items"]
+    assert not observed and not items
