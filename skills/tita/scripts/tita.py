@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
 from uuid import uuid4
 
 # Both Skills are installed as siblings under the Harness skills directory.
@@ -16,6 +17,7 @@ from lib import dates, env, person, pipeline, schema, source_capture, x_envelope
 
 from contributions import merge_observations
 from tita_attribution import attribute
+from tita_brief import render_brief
 import tita_admission
 import tita_forums
 import tita_reddit
@@ -32,29 +34,7 @@ DECODERS = {
 }
 
 
-def render_brief(subject, report, records):
-    lines = [f"# What people are saying about {subject}", "",
-             f"{report.range_from} through {report.range_to}", ""]
-    observations = sorted(enumerate(records, 1), key=lambda pair: (
-        pair[1].contribution_type == "post", -(pair[1].score or 0), pair[1].id))
-    quoted = 0
-    for number, record in observations:
-        if record.metadata.get("window_role") == "context" or not record.author or not record.source_url:
-            continue
-        lines += [f"**{record.author}** wrote “{record.original_text}”",
-                  f"[{record.id}](archive.jsonl#L{number}) · [Source]({record.source_url})", ""]
-        quoted += 1
-        if quoted == 3:
-            break
-    if not quoted:
-        lines.extend(["I found no attributable public remarks in the sources I could check.", ""])
-    lines += ["## Source coverage", ""]
-    for source, status in sorted(report.source_status.items()):
-        lines.append(f"- {source} — {status.state}" + (f" ({status.detail})" if status.detail else ""))
-    return "\n".join(lines) + "\n"
-
-
-def save_outputs(directory, subject, report, records):
+def save_outputs(directory, subject, report, records, gaps=None):
     attribute(records, subject)
     directory.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=".tita-", dir=directory))
@@ -62,7 +42,7 @@ def save_outputs(directory, subject, report, records):
         with (temp / "archive.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
             for row in records:
                 stream.write(json.dumps(asdict(row), ensure_ascii=False) + "\n")
-        (temp / "brief.md").write_text(render_brief(subject, report, records), encoding="utf-8")
+        (temp / "brief.md").write_text(render_brief(subject, report, records, gaps), encoding="utf-8")
         dest = directory / f"tita-{report.range_to}-{uuid4().hex}"
         temp.rename(dest)
         return dest
@@ -122,8 +102,18 @@ def main(argv=None):
                 x_posts = x_envelope.read(args.x_posts, window, subject)
             except x_envelope.EnvelopeContractError as exc:
                 parser.error(str(exc))
-        report = pipeline.run(topic=subject, config=config, depth="default",
-                              requested_sources=requested_sources, as_of_date=args.as_of, x_posts=x_posts)
+        try:
+            report = pipeline.run(topic=subject, config=config, depth="default",
+                                  requested_sources=requested_sources, as_of_date=args.as_of, x_posts=x_posts)
+        except pipeline.NoSourceAvailable:
+            start, end = dates.get_date_range(30, as_of_date=args.as_of)
+            skipped = {source: schema.SourceOutcome(source, schema.SKIPPED_UNCONFIGURED, attempted=False)
+                       for source in requested_sources or ()}
+            report = SimpleNamespace(range_from=start, range_to=end, source_status=skipped)
+    for source in requested_sources or ():
+        if source not in report.source_status:
+            report.source_status[source] = schema.SourceOutcome(source, schema.PARTIAL, attempted=False)
+            gaps.setdefault(source, set()).add("The run recorded no retrieval outcome for this requested source.")
     admitted = tita_admission.admit(subject, report, records, gaps,
                                     anchors=args.identity_anchor, person=args.person,
                                     accounts=args.subject_account)
@@ -132,7 +122,7 @@ def main(argv=None):
         if status.state in {"ok", schema.NO_RESULTS}:
             status.state = schema.PARTIAL
         status.detail = " ".join(filter(None, [status.detail, *sorted(reasons)]))
-    dest = save_outputs(Path(directory), subject, report, admitted)
+    dest = save_outputs(Path(directory), subject, report, admitted, gaps)
     print(dest / "brief.md")
     print(dest / "archive.jsonl")
     return 0

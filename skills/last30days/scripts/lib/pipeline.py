@@ -816,7 +816,11 @@ def with_plan_source_omissions(
     return {**config, "EXCLUDE_SOURCES": ",".join(sorted(excluded))}
 
 
-class NoRequestedSourceAvailable(RuntimeError):
+class NoSourceAvailable(RuntimeError):
+    """The run has no available retrieval lanes."""
+
+
+class NoRequestedSourceAvailable(NoSourceAvailable):
     """None of the sources the user asked for with --search is configured."""
 
 
@@ -3108,7 +3112,7 @@ def run(
                 + ", ".join(requested_sources)
                 + ". Run `last30days.py doctor` to see what each one needs."
             )
-        raise RuntimeError("No sources are available for this run.")
+        raise NoSourceAvailable("No sources are available for this run.")
     # A person run's own posts are not a source the host names in --search:
     # keep the lane whatever the list says. EXCLUDE_SOURCES still opts out.
     if (
