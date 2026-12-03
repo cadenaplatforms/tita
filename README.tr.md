@@ -10,6 +10,8 @@ Son 30 günde insanlar bir kişi, şirket ya da başka bir kuruluş hakkında ne
 
 Adını *Se dice de mí* adlı milongayı seslendiren Arjantinli şarkıcı Tita Merello’dan alır. Son 30 günde Acme hakkında neler söylendiğini görmek için `/tita Acme` komutunu çalıştırın. Tita bir rapor ve rapora alınmayan yanıtlar dahil özgün ifadeleri içeren bir JSON Lines arşivi kaydeder. Genel araştırmalar için `/last30days` komutunu kullanın.
 
+Bu depodaki iki beceriyi kurmak için `npx skills add cadenaplatforms/tita` komutunu çalıştırıp `tita` ve `last30days` seçeneklerini seçin.
+
 <details>
 <summary>Özgün last30days kılavuzu</summary>
 
