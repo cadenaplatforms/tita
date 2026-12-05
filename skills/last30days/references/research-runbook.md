@@ -40,7 +40,7 @@ Common patterns:
 "${LAST30DAYS_PYTHON}" "${SKILL_DIR}/scripts/last30days.py" --diagnose --include-research-backend
 ```
 
-`--include-research-backend` adds `research_backend` (`hosted` or `local`) to the diagnostic JSON. Include any requested `--corpus`, `--deep-research`, and `--perplexity-search-type` flags to account for local routing.
+`--include-research-backend` adds `research_backend` (`hosted` or `local`) to the diagnostic JSON. Include any requested `--corpus`, `--deep-research`, and `--perplexity-search-type` flags to account for local routing. If the user asks to use Tavily, append `--web-backend=tavily` to diagnosis and to the research invocation. The explicit request uses the local Engine. Check `native_web_backend` for `tavily`; if absent, report the missing `TAVILY_API_KEY` from `permission_preflight.action_items` before searching.
 
 ### Hosted API route
 
@@ -190,6 +190,7 @@ Before running the engine, determine every applicable targeting flag and resolve
 | `--tiktok-creators={c1,c2,...}` | Step 0.55 | Creator / influencer / brand topics |
 | `--ig-creators={c1,c2,...}` | Step 0.55 | Creator / brand topics |
 | `--web-backend {backend}` | Explicit user request | Otherwise use automatic selection, including non-Latin topics. API backends require their resolved credential. |
+| `--web-backend tavily` | Explicit user request | Use Tavily for the Engine’s general web searches on this run. Requires `TAVILY_API_KEY`. Treat dates from Tavily as publish-or-update hints and cite the publisher’s own evidence for publication dates. |
 | `--web-backend parallel-mcp` | Explicit user request only | Use only when the user asks to use Parallel Search MCP. This opts the run into sending its search objective and queries to `https://search.parallel.ai/mcp`; never select it automatically. Anonymous use sends no authorization header; an existing `PARALLEL_API_KEY` is sent as Bearer auth. |
 | `--auto-resolve` | Fallback | WebSearch is available but Step 0.55 could not resolve everything cleanly — use as belt-and-suspenders |
 

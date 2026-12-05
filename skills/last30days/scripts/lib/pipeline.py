@@ -2617,7 +2617,10 @@ def diagnose(
         and health.probe_dependency("node").status == health.OK
     )
     native_web_backend = None
-    if config.get("BRAVE_API_KEY"):
+    tavily_selected = config.get("_web_backend") == "tavily"
+    if tavily_selected:
+        native_web_backend = "tavily" if config.get("TAVILY_API_KEY") else None
+    elif config.get("BRAVE_API_KEY"):
         native_web_backend = "brave"
     elif config.get("EXA_API_KEY"):
         native_web_backend = "exa"
@@ -2710,6 +2713,13 @@ def diagnose(
         "credential_destinations": credential_destinations,
         "local_writes": local_writes,
     }
+    if tavily_selected:
+        sources = diag["available_sources"]
+        if native_web_backend == "tavily" and "grounding" not in _excluded_sources(config):
+            if "grounding" not in sources:
+                sources.append("grounding")
+        elif "grounding" in sources:
+            sources.remove("grounding")
     diag["permission_preflight"] = permission_preflight.build(
         config, diag, requested_sources=requested_sources,
     )
@@ -3077,7 +3087,7 @@ def run(
         available.append("corpus")
     if web_backend == "none":
         available = [s for s in available if s != "grounding"]
-    elif web_backend in ("brave", "exa", "serper", "parallel", "parallel-mcp", "keyless") and "grounding" not in available:
+    elif web_backend in ("brave", "tavily", "exa", "serper", "parallel", "parallel-mcp", "keyless") and "grounding" not in available:
         available.append("grounding")
     if (
         hiring_signals_mode

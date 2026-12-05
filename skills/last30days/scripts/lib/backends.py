@@ -64,8 +64,8 @@ TIER_ERROR = "error"
 
 # Web search backend order. grounding.web_search's auto branch owns the
 # runtime behavior (brave -> exa -> serper -> parallel -> keyless floor);
-# parallel-mcp is opt-in only (--web-backend parallel-mcp) and never auto-selected.
-WEB_BACKEND_ORDER: Tuple[str, ...] = ("brave", "exa", "serper", "parallel", "keyless", "parallel-mcp")
+# Tavily and Parallel MCP are opt-in only and require --web-backend.
+WEB_BACKEND_ORDER: Tuple[str, ...] = ("brave", "exa", "serper", "parallel", "keyless", "parallel-mcp", "tavily")
 
 # YouTube backend order (pipeline: yt-dlp first, ScrapeCreators search
 # fallback when yt-dlp is absent or fails — see lib/pipeline.py).
@@ -551,16 +551,18 @@ _X_OPT_IN = set(env.X_BACKEND_OPT_IN)
 
 _WEB_PROBES: Dict[str, Callable[[Dict[str, Any]], BackendFinding]] = {
     "brave": _key_probe("brave", "BRAVE_API_KEY", "BRAVE_API_KEY"),
+    "tavily": _key_probe("tavily", "TAVILY_API_KEY", "TAVILY_API_KEY"),
     "exa": _key_probe("exa", "EXA_API_KEY", "EXA_API_KEY"),
     "serper": _key_probe("serper", "SERPER_API_KEY", "SERPER_API_KEY"),
     "parallel": _key_probe("parallel", "PARALLEL_API_KEY", "PARALLEL_API_KEY"),
     "keyless": _probe_web_keyless,
     "parallel-mcp": _probe_web_parallel_mcp,
 }
-_WEB_KEYED = {"brave", "exa", "serper", "parallel"}
-_WEB_OPT_IN = {"parallel-mcp"}
+_WEB_KEYED = {"brave", "tavily", "exa", "serper", "parallel"}
+_WEB_OPT_IN = {"parallel-mcp", "tavily"}
 _WEB_REQUIRES: Dict[str, str] = {
     "brave": "BRAVE_API_KEY",
+    "tavily": "TAVILY_API_KEY (opt-in --web-backend tavily)",
     "exa": "EXA_API_KEY",
     "serper": "SERPER_API_KEY",
     "parallel": "PARALLEL_API_KEY",

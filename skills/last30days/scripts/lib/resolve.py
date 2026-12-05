@@ -1,6 +1,6 @@
 """Auto-resolve subreddits, X handles, and current events context for a topic.
 
-Uses web search (Brave/Exa/Serper/Parallel) to discover relevant communities and context
+Uses web search (Brave/Tavily/Exa/Serper/Parallel) to discover relevant communities and context
 before the planner runs. This is the engine-side equivalent of SKILL.md Steps
 0.55/0.75 which use Claude Code's WebSearch tool.
 """
@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 from typing import Optional
 from urllib.parse import urlsplit
 
-from . import categories, dates, grounding, http, log, public_host
+from . import backends, categories, dates, grounding, http, log, public_host
 
 MAX_SUBS = 10
 
@@ -70,9 +70,11 @@ def _merge_category_peers(topic: str, subreddits: list[str]) -> tuple[list[str],
     return merged, category
 
 
-def _has_backend(config: dict) -> bool:
-    """Require a configured search API; the keyless floor is not peer discovery."""
-    return grounding.configured_backend(config) is not None
+def _has_backend(config: dict, backend: str = "auto") -> bool:
+    """The automatic keyless floor does not enable entity resolution."""
+    if backend == "auto":
+        return grounding.configured_backend(config) is not None
+    return backend != "none" and backends.resolve("web", config, pin=backend).active_backend == backend
 
 
 # Prose URL / mention path-segment terminator: allows next path segment (/),
@@ -556,12 +558,20 @@ def _build_context_summary(items: list[dict]) -> str:
     return combined
 
 
-def auto_resolve(topic: str, config: dict) -> dict:
+def auto_resolve(
+    topic: str,
+    config: dict,
+    *,
+    backend: str = "auto",
+    date_range: tuple[str, str] | None = None,
+) -> dict:
     """Discover subreddits, X handles, and current events context for a topic.
 
     Args:
         topic: The research topic.
-        config: Dict with a Brave, Exa, Serper, or Parallel API key.
+        config: Runtime search configuration.
+        backend: Explicit per-run web backend, if requested.
+        date_range: Explicit research window, otherwise the latest 30 days.
 
     Returns:
         Dict with keys: subreddits, x_handle, github_user, github_repos,
@@ -579,12 +589,11 @@ def auto_resolve(topic: str, config: dict) -> dict:
         "searches_run": 0,
     }
 
-    if not _has_backend(config):
+    if not _has_backend(config, backend):
         _log("No web search backend available, skipping resolve")
         return empty
 
-    from_date, to_date = dates.get_date_range(30)
-    date_range = (from_date, to_date)
+    date_range = date_range or dates.get_date_range(30)
     now = datetime.now(timezone.utc)
     current_month = now.strftime("%B")
     current_year = now.strftime("%Y")
@@ -600,7 +609,7 @@ def auto_resolve(topic: str, config: dict) -> dict:
     searches_run = 0
 
     def _search(label: str, query: str) -> tuple[str, list[dict]]:
-        items, _artifact = grounding.web_search(query, date_range, config)
+        items, _artifact = grounding.web_search(query, date_range, config, backend=backend)
         return label, items
 
     with ThreadPoolExecutor(max_workers=3) as executor:

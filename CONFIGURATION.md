@@ -224,7 +224,7 @@ The source table covers the engine's research sources and optional comment or tr
 | TruthSocial | `TRUTHSOCIAL_TOKEN` | TruthSocial items | yes |
 | LinkedIn person profile and posts | `DEEPLINE_API_KEY` + a person run (`--employer`, `--linkedin`, or `--email`) | the person's current role, history, and own posts and reshares; posts inside the window rank, and older ones (up to a year) appear in the Person Profile when the window is thin. Without the key, ScrapeCreators reads a supplied or opted-in (`INCLUDE_SOURCES=linkedin`) profile for posts and links only | about $0.07 per person run at most |
 | Employer bio page | none; a person run with an employer domain, a work email, or an employer name the engine can resolve | the person's bio, title, and own links from the employer's team, about, leadership, or people page; links fill empty `--x-handle` / `--github-user` slots | free |
-| Web search | one of: `BRAVE_API_KEY`, `EXA_API_KEY`, `SERPER_API_KEY`, `PARALLEL_API_KEY` | `--auto-resolve` and Step 2 supplements | Brave has a free tier; native WebSearch on Claude Code / Codex / Gemini works as a fallback |
+| Web search | one of: `BRAVE_API_KEY`, `EXA_API_KEY`, `SERPER_API_KEY`, `PARALLEL_API_KEY`, or `TAVILY_API_KEY` with an explicit Tavily request | `--auto-resolve` and Step 2 supplements | Brave has a free tier; native WebSearch on Claude Code / Codex / Gemini works as a fallback |
 | Perplexity Agent API / Search API / Deep Research | `PERPLEXITY_API_KEY` (preferred) or `OPENROUTER_API_KEY` (Sonar fallback) | `INCLUDE_SOURCES=perplexity`; `--deep-research` uses background Agent API with a direct key or synchronous Sonar through OpenRouter | no |
 | Caption-free transcription | `GROQ_API_KEY` (free tier, preferred) or `OPENAI_API_KEY` (paid backstop); requires `ffmpeg` | Whisper transcription for audio/video without captions (groundwork: module shipped, not yet auto-invoked by the engine) | Groq free tier is generous; needs ffmpeg installed |
 | Jobs / careers pages | none for public ATS/careers pages; a configured web backend can improve discovery and fallback | `--hiring-signals`, `--search jobs`, a host research plan that includes `jobs`, or any host-planned run about a company (`--official-site`, `--ticker`, `--company`, or a resolved company), where the engine adds `jobs` itself. Engine-planned company runs may add it automatically when no source list is supplied | public ATS/careers access is keyless; a configured web provider may charge for discovery or fallback |
@@ -298,8 +298,9 @@ CDP reads require `BROWSER_CONSENT=true`, or an explicit Chromium browser / `aut
 # Reasoning + planning (one provider; see priority below)
 GOOGLE_API_KEY=<your-gemini-key>
 
-# Web search backend (one is enough; Brave is the cheapest)
+# Web search backend
 BRAVE_API_KEY=<your-brave-key>
+# TAVILY_API_KEY=<your-tavily-key>  # for an explicit Tavily request
 
 # Optional sources
 SCRAPECREATORS_API_KEY=<your-scrapecreators-key>
@@ -653,8 +654,9 @@ The search-source preference ladder, strict best-to-floor:
 
 1. **Host web search** - whatever web-search capability the agent session already has: built-in search, a deferred web-search tool that must be loaded first, or an installed connector such as Brave, Firecrawl, Exa, Serper, or another provider. Best results; used automatically on hosts that have it. A failed lookup for one specific tool name is not fatal when another web-search capability is available. Signalled to the engine via `LAST30DAYS_NATIVE_SEARCH=1` (the skill sets this for you when your agent session has web search) so the engine does not run a worse search underneath it.
 2. **Paid engine backend** - one of `BRAVE_API_KEY`, `EXA_API_KEY`, `SERPER_API_KEY`, `PARALLEL_API_KEY`, auto-detected in that order. Override per-run with `--web-backend=<name>`. Brave stays the default for generic last-30-days grounding when both Brave and Exa keys are set.
-3. **Explicit hosted MCP** - `--web-backend=parallel-mcp` opts this run into the anonymous `https://search.parallel.ai/mcp` server. Search objectives and queries reach Parallel; the option is never auto-selected. The free path needs no key, while an existing `PARALLEL_API_KEY` is sent as optional Bearer authentication for higher limits.
-4. **Keyless engine floor** - zero-key web search through DuckDuckGo, then Startpage if DuckDuckGo yields no results, then an optional SearXNG instance if both return nothing. Auto-selected only when the agent session has **no** host web search **and** no paid key is set, so headless/cron and hosts without a search tool still get general-web coverage. Force it explicitly with `--web-backend=keyless`.
+3. **Tavily on request** — set `TAVILY_API_KEY` in the environment or the usual credential configuration (for example, `~/.config/last30days/.env`). Ask either `/tita <subject>` or `/last30days <topic>` to use Tavily for this run. The Skills pass `--web-backend=tavily` to the local Engine. A missing key is reported before any Tavily search. Ask for Brave or omit the provider request to return to automatic routing. The [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) supplies public links, partial excerpts, and date hints that can reflect a page update. Tita checks the publisher page for a publication date and attribution before archiving dated remarks.
+4. **Explicit hosted MCP** - `--web-backend=parallel-mcp` opts this run into the anonymous `https://search.parallel.ai/mcp` server. Search objectives and queries reach Parallel; the option is never auto-selected. The free path needs no key, while an existing `PARALLEL_API_KEY` is sent as optional Bearer authentication for higher limits.
+5. **Keyless engine floor** - zero-key web search through DuckDuckGo, then Startpage if DuckDuckGo yields no results, then an optional SearXNG instance if both return nothing. Auto-selected only when the agent session has **no** host web search **and** no paid key is set, so headless/cron and hosts without a search tool still get general-web coverage. Force it explicitly with `--web-backend=keyless`.
 
 Relevant env vars:
 

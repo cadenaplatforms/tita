@@ -287,6 +287,8 @@ def discover_competitors(
     *,
     lookback_days: int = 30,
     is_company: bool | None = None,
+    backend: str = "auto",
+    date_range: tuple[str, str] | None = None,
 ) -> list[str]:
     """Discover `count` peer entities for `topic` via web search.
 
@@ -314,7 +316,7 @@ def discover_competitors(
     """
     if count < 1:
         return []
-    if not _has_backend(config):
+    if not _has_backend(config, backend):
         _log("No web search backend available, skipping competitor discovery")
         return []
 
@@ -329,13 +331,13 @@ def discover_competitors(
             )
             return exa_names
 
-    date_range = dates.get_date_range(lookback_days)
+    date_range = date_range or dates.get_date_range(lookback_days)
     queries = _queries_for(topic)
     collected: list[dict] = []
     searches_run = 0
 
     def _search(label: str, query: str) -> tuple[str, list[dict]]:
-        items, _artifact = grounding.web_search(query, date_range, config)
+        items, _artifact = grounding.web_search(query, date_range, config, backend=backend)
         return label, items
 
     with ThreadPoolExecutor(max_workers=min(len(queries), MAX_DISCOVERY_WORKERS)) as executor:

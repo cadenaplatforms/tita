@@ -126,7 +126,10 @@ def render_brief(subject, report, records, gaps=None):
             state += " (not checked)"
         elif status.lane_failure_state and status.lane_failure_state != status.state:
             state += f" ({_plain(status.lane_failure_state)})"
-        detail = " ".join(_plain(reason) for reason in sorted((gaps or {}).get(source, ())))
+        if status.detail and status.detail.startswith("Tavily Search"):
+            detail = _plain(status.detail)
+        else:
+            detail = " ".join(_plain(reason) for reason in sorted((gaps or {}).get(source, ())))
         lines.append(f"- {_plain(source)} — {state}" + (f". {detail}" if detail else ""))
     return "\n".join(lines) + "\n"
 

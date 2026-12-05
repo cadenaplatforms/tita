@@ -239,6 +239,7 @@ KEY_PRESENCE_VARS = (
     "DEEPLINE_API_KEY",
     "BRIGHTDATA_API_KEY",
     "BRAVE_API_KEY",
+    "TAVILY_API_KEY",
     "EXA_API_KEY",
     "SERPER_API_KEY",
     "PARALLEL_API_KEY",
@@ -340,7 +341,8 @@ def _host_native_web_note(config: Dict[str, Any]) -> str:
 
 def _chained_record(source: str, config: Dict[str, Any]) -> Dict[str, Any]:
     descriptor = backends.get_descriptor(source)
-    res = backends.resolve(source, config)
+    pin = config.get("_web_backend") if source == "web" else None
+    res = backends.resolve(source, config, pin=pin)
     findings_json = [_finding_json(f) for f in res.findings]
     common = dict(
         mode=res.mode,
@@ -2300,6 +2302,7 @@ _SECRET_CONFIG_VARS = KEY_PRESENCE_VARS + (
 # connector lane signal join them: both are non-secret switches that
 # change every X conclusion, so a cached report must not outlive them.
 _FINGERPRINT_PIN_VARS = (
+    "_web_backend",
     env.X_BACKEND_PIN_VAR,
     env.REDDIT_BACKEND_PIN_VAR,
     env.YOUTUBE_BACKEND_PIN_VAR,

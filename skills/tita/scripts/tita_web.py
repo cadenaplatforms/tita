@@ -1,10 +1,11 @@
 """Public reviews and attributable words from reporting and research sources."""
 import re
+import time
 from urllib.parse import parse_qsl, urlsplit
 
 from contributions import Contribution, stable_id
-from lib import amazon, arxiv, grounding, meta_ads, news_rss, public_host
-from tita_html import BodyText
+from lib import amazon, arxiv, dates, grounding, http, meta_ads, news_rss, public_host
+from tita_html import ArticlePage, BodyText
 from tita_quotes import QUOTED, date_evidence, introduction, report_assessment
 
 
@@ -139,6 +140,64 @@ def _search(platform, event, payload, context):
             for words in (value if isinstance(value, list) else [value]):
                 yield from _passage(platform, words, title=title, url=url, date=date,
                                     author=_byline(row), publisher=publisher, partial=True)
+
+
+def _publisher_page(url, deadline):
+    html = http.get_text(
+        url, accept="text/html", public_only=True, max_bytes=512 * 1024,
+        timeout=3, retries=0, deadline_monotonic=deadline, decode_errors="replace",
+        redirect_guard=lambda target: _url(target) is not None,
+    )
+    if not isinstance(html, str):
+        return None
+    page = ArticlePage()
+    try:
+        page.feed(html)
+        page.close()
+    except (ValueError, AssertionError):
+        return None
+    return page
+
+
+def tavily_passages(items, date_range):
+    """Keep partial evidence for review and date it only against the publisher."""
+    pages = {}
+    deadline = time.monotonic() + 8
+    for item in items:
+        url = _url(item["url"])
+        title = item["title"]
+        snippet = _visible(item["snippet"] or title)
+        if not url or not snippet:
+            continue
+        if url not in pages:
+            if len(pages) < 10 and time.monotonic() < deadline:
+                pages[url] = _publisher_page(url, deadline)
+        page = pages.get(url)
+        published = None
+        byline = None
+        if page is not None:
+            publication_days = {stamp.date().isoformat() for value in page.published
+                                if (stamp := dates.parse_date(value))}
+            if len(publication_days) == 1:
+                published = next(iter(publication_days))
+                if not date_range[0] <= published <= date_range[1]:
+                    continue
+                # Search snippets can combine fragments or misattribute speech.
+                # A publisher must show the excerpt verbatim aside from whitespace.
+                if " ".join(snippet.split()) not in " ".join("".join(page.parts).split()):
+                    published = None
+                elif len(page.authors) == 1:
+                    byline = next(iter(page.authors))
+
+        for row in _passage("grounding", snippet, title=title, url=url, date=published,
+                            author=byline, publisher=urlsplit(url).hostname, partial=True):
+            row.metadata["web_backend"] = "tavily"
+            row.metadata["tavily_date"] = item["metadata"]["tavily_date"]
+            if not row.author:
+                row.published_at = None
+            if row.published_at:
+                row.metadata["publication_verified_from"] = "publisher_page"
+            yield row
 
 
 def _grounding(event, payload, context):

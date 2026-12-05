@@ -57,7 +57,7 @@ if os.name == "nt":
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from lib import company_resolve, competitors as competitors_mod, corpus, dates, discovery_handoff, env, fetch_memo, freshness, health, html_render, http, patents, permission_preflight, person, pipeline, proxy, reddit, reddit_arctic, reddit_discover, reddit_envelope, reddit_health, reddit_search, reddit_session, registers, render, report_checklist, schema, shortform_envelope, subproc, ui, web_search_keyless, x_envelope, yahoo_finance
+from lib import company_resolve, competitors as competitors_mod, corpus, dates, discovery_handoff, env, fetch_memo, freshness, grounding, health, html_render, http, patents, permission_preflight, person, pipeline, proxy, reddit, reddit_arctic, reddit_discover, reddit_envelope, reddit_health, reddit_search, reddit_session, registers, render, report_checklist, schema, shortform_envelope, subproc, ui, web_search_keyless, x_envelope, yahoo_finance
 from lib.private_files import replace_private_text
 
 atexit.register(subproc.cleanup_children)
@@ -1003,7 +1003,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--web-backend", default="auto",
-                        choices=["auto", "brave", "exa", "serper", "parallel", "parallel-mcp", "keyless", "none"],
+                        choices=grounding.WEB_BACKEND_CHOICES,
                         help="Web search backend (default: auto; parallel-mcp explicitly opts into the "
                              "anonymous hosted MCP; keyless forces the zero-key floor)")
     parser.add_argument("--perplexity-search-type", choices=["web", "fast"],
@@ -4068,6 +4068,7 @@ def _will_tentatively_use_hosted_api(args: argparse.Namespace, topic: str) -> bo
         or args.deep_research
         or args.discover is not None
         or args.drill
+        or args.web_backend == "tavily"
     ):
         return False
     if args.perplexity_search_type is not None and env.read_secret_env("PERPLEXITY_API_KEY"):
@@ -4820,6 +4821,13 @@ def _main(
         and _will_tentatively_use_hosted_api(args, topic)
     )
     config = env.get_config(policy=config_policy)
+    if args.web_backend != "auto":
+        config["_web_backend"] = args.web_backend
+    if (
+        args.web_backend == "tavily" and not config.get("TAVILY_API_KEY")
+        and topic and not (args.mock or args.preflight or args.diagnose or _is_admin_command(command_topic))
+    ):
+        parser.error(grounding.TAVILY_KEY_REQUIRED)
     if args.no_research_persistence:
         config["_no_research_persistence"] = True
     if args.perplexity_search_type is not None:
@@ -5304,6 +5312,7 @@ def _main(
         and not args.record_fixtures
         and not resolved_corpus_dirs
         and not args.deep_research
+        and args.web_backend != "tavily"
         and (args.perplexity_search_type is None or not config.get("PERPLEXITY_API_KEY"))
     )
     # Validate hosted-only clarification flags before reloading local cookies or
@@ -5346,6 +5355,8 @@ def _main(
                 load_secret_stores=True,
             )
         )
+        if args.web_backend != "auto":
+            config["_web_backend"] = args.web_backend
         if args.no_research_persistence:
             config["_no_research_persistence"] = True
         if args.perplexity_search_type is not None:
@@ -5781,7 +5792,10 @@ def _main(
 
         if args.auto_resolve and not external_plan:
             from lib import resolve
-            resolution = resolve.auto_resolve(auto_resolve_topic, config)
+            resolution = resolve.auto_resolve(
+                auto_resolve_topic, config, backend=args.web_backend,
+                date_range=requested_window if args.web_backend != "auto" else None,
+            )
             if resolution.get("subreddits") and not subreddits:
                 subreddits = resolution["subreddits"]
                 sys.stderr.write(f"[AutoResolve] Subreddits: {', '.join(subreddits)}\n")
@@ -6091,7 +6105,7 @@ def _main(
             if comp_explicit:
                 discovered = comp_explicit
             else:
-                if not resolve_mod._has_backend(config) and not args.mock:
+                if not resolve_mod._has_backend(config, args.web_backend) and not args.mock:
                     sys.stderr.write(
                         "[Competitors] Cannot auto-discover peers without help.\n"
                         "\n"
@@ -6117,6 +6131,8 @@ def _main(
                     return 2
                 discovered = competitors_mod.discover_competitors(
                     topic, comp_count, config, lookback_days=args.lookback_days,
+                    backend=args.web_backend,
+                    date_range=requested_window if args.web_backend != "auto" else None,
                     is_company=(
                         not main_company.get("company_via_person")
                         and main_company.get("company_peer_discovery")

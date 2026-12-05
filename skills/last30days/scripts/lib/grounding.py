@@ -1,4 +1,4 @@
-"""Web search retrieval via Brave Search, Exa, Serper, Parallel, or a keyless floor."""
+"""Web search retrieval via Brave Search, Tavily, Exa, Serper, Parallel, or a keyless floor."""
 
 from __future__ import annotations
 
@@ -10,10 +10,15 @@ import time
 import urllib.parse
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from itertools import zip_longest
 from urllib.parse import urlparse
 
-from . import dates, env, fusion, http, parallel_mcp, proxy, public_host, relevance, schema, web_search_keyless, source_capture
+from . import dates, env, fusion, health, http, parallel_mcp, proxy, public_host, relevance, schema, web_search_keyless, source_capture
+
+
+WEB_BACKEND_CHOICES = ("auto", "brave", "tavily", "exa", "serper", "parallel", "parallel-mcp", "keyless", "none")
+TAVILY_KEY_REQUIRED = "TAVILY_API_KEY is required for --web-backend=tavily."
 
 
 @dataclass(frozen=True)
@@ -486,6 +491,103 @@ def _with_dated_news(
 
 
 # ---------------------------------------------------------------------------
+# Tavily Search
+# ---------------------------------------------------------------------------
+
+def _tavily_date(value: object) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    if parsed := _normalize_date(value):
+        return parsed
+    try:
+        parsed = parsedate_to_datetime(value)
+        if parsed.tzinfo:
+            parsed = parsed.astimezone(timezone.utc)
+        return parsed.date().isoformat()
+    except (ValueError, OverflowError):
+        return None
+
+
+def tavily_search(
+    query: str,
+    date_range: tuple[str, str],
+    api_key: str,
+    *,
+    deadline_monotonic: float | None = None,
+    cancel: threading.Event | None = None,
+) -> tuple[list[dict], dict]:
+    """Retrieve partial excerpts with Tavily's publication-or-update date hints."""
+    count = 10
+    timeout = 10
+    deadline = time.monotonic() + timeout
+    if deadline_monotonic is not None:
+        deadline = min(deadline, deadline_monotonic)
+    try:
+        data = http.request(
+            "POST", "https://api.tavily.com/search",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json_data={
+                "query": query,
+                "search_depth": "basic",
+                "auto_parameters": False,
+                "include_answer": False,
+                "include_published_date": True,
+                "filter_by_published_date": False,
+                "include_raw_content": False,
+                "start_date": date_range[0],
+                "end_date": date_range[1],
+                "max_results": count,
+            },
+            timeout=timeout,
+            retries=0,
+            deadline_monotonic=deadline,
+            cancel=cancel,
+        )
+    except http.HTTPError as exc:
+        status = exc.status_code
+        state = health.PAYMENT_REQUIRED if status in (432, 433) else exc.outcome_state
+        detail = f"HTTP {status}" if status is not None else state
+        raise http.HTTPError(f"Tavily Search failed ({detail}).", status_code=status,
+                             outcome_state=state) from exc
+    rows = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise http.HTTPError("Tavily Search response schema did not contain a results list.")
+
+    items = []
+    for i, row in enumerate(rows[:count]):
+        if not isinstance(row, dict):
+            continue
+        url = row.get("url")
+        if not isinstance(url, str) or not public_host.is_public_address_syntax(url):
+            continue
+        pub_date = _tavily_date(row.get("published_date"))
+        if _known_date_out_of_range(pub_date, date_range):
+            continue
+        title = row["title"].strip() if isinstance(row.get("title"), str) else ""
+        snippet = row["content"].strip()[:500] if isinstance(row.get("content"), str) else ""
+        if not title and not snippet:
+            continue
+        items.append({
+            "id": f"WT{i + 1}",
+            "title": title,
+            "url": url,
+            "source_domain": _domain(url),
+            "snippet": snippet,
+            "date": None,
+            "relevance": 0.8,
+            "why_relevant": "Tavily web search",
+            "metadata": {"date_window_basis": "server_bounds", "tavily_date": pub_date},
+        })
+    source_capture.emit("grounding", "tavily_search", items)
+    return items, {
+        "label": "tavily",
+        "webSearchQueries": [query],
+        "resultCount": len(items),
+        "_source_outcome_detail": "Tavily Search.",
+    }
+
+
+# ---------------------------------------------------------------------------
 # Dispatcher
 # ---------------------------------------------------------------------------
 
@@ -583,6 +685,13 @@ def _web_search_with(
         if not key:
             raise RuntimeError("BRAVE_API_KEY is required when web_backend='brave'")
         items, artifact = brave_search(query, date_range, key, **news_options)
+    elif backend == "tavily":
+        key = config.get("TAVILY_API_KEY")
+        if not key:
+            raise RuntimeError(TAVILY_KEY_REQUIRED)
+        items, artifact = tavily_search(
+            query, date_range, key, deadline_monotonic=effective_deadline, cancel=effective_cancel,
+        )
     elif backend == "exa":
         key = config.get("EXA_API_KEY")
         if not key:
