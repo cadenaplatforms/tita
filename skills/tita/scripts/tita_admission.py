@@ -7,6 +7,7 @@ from datetime import date
 
 from lib import dates, entity_extract, schema
 from tita_attribution import attribute
+from tita_quotes import QUOTED, speaker_affiliation
 
 
 # These adapters identify the public account by its unique handle. Other
@@ -107,22 +108,29 @@ def _grounded(subject, report, rows, children, anchors, person, accounts, includ
     return grounded
 
 
+def _normalized_identity(value):
+    return " ".join(_search_text(value).casefold().split())
+
+
 def _identify_subject_quotes(subject, rows, grounded, anchors):
-    subject_name = " ".join(_search_text(subject).casefold().split())
+    subject_name = _normalized_identity(subject)
+    anchor_names = {_normalized_identity(anchor) for anchor in anchors}
     for key in grounded:
         row = rows[key]
         if (row.contribution_type != "reported_quote"
                 or row.metadata.get("web_backend") != "tavily"
                 or row.metadata.get("publication_verified_from") != "publisher_page"
-                or " ".join(_search_text(row.author or "").casefold().split()) != subject_name):
+                or _normalized_identity(row.author or "") != subject_name):
             continue
         parent = rows.get(row.parent_id)
-        # The provider's title and the quoted statement cannot verify the
-        # speaker's identity. Require the anchor in the publisher's wording.
-        context = _search_text(parent.original_text.replace(row.original_text, "")) if parent else ""
-        passage = schema.SourceItem(row.id, row.platform, "", context, "")
-        if entity_extract.matches_person_identity(passage, anchors, person_run=True):
-            row.metadata.update(subject_voice=True, subject_voice_evidence="publisher passage with an identity anchor")
+        # Only the publisher's introduction for this quotation can establish
+        # the identity of its named speaker.
+        passage = parent.original_text if parent else ""
+        matches = [quote for quote in QUOTED.finditer(passage) if row.original_text in quote.groups()]
+        if (len(matches) == 1
+                and (affiliation := speaker_affiliation(passage, matches[0], row.author))
+                and _normalized_identity(affiliation) in anchor_names):
+            row.metadata.update(subject_voice=True, subject_voice_evidence="publisher identification of the speaker's affiliation")
         else:
             row.metadata["subject_identity_unconfirmed"] = True
 

@@ -439,13 +439,18 @@ def test_jobs_reports_a_tavily_careers_failure_after_a_successful_fallback(
     assert "careers page" in outcome["detail"]
 
 
-@pytest.mark.parametrize("confirmed", [True, False])
+@pytest.mark.parametrize(("lead_in", "confirmed"), [
+    pytest.param("Northwind employee ", True, id="direct-affiliation"),
+    pytest.param("", False, id="anchor-only-in-provider-title-and-quote"),
+    pytest.param("Northwind ferry riders spoke out. ", False, id="unrelated-anchor-in-paragraph"),
+    pytest.param("Northwind’s Lina Pérez declined to comment. A different ", False, id="namesake"),
+])
 def test_tita_verified_quote_by_a_person_subject_stays_out_of_outside_speakers(
-    confirmed, run_skill, tmp_path, monkeypatch, capsys,
+    lead_in, confirmed, run_skill, tmp_path, monkeypatch, capsys,
 ):
     monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
     snippet = f'Lina Pérez said, "{QUOTE}"'
-    passage = f"Northwind ferry riders spoke out. {snippet}" if confirmed else snippet
+    passage = f"{lead_in}{snippet}"
 
     def replay(method, url, **kwargs):
         if (method, url) == ("POST", TAVILY_URL):
@@ -479,6 +484,7 @@ def test_tita_verified_quote_by_a_person_subject_stays_out_of_outside_speakers(
             assert quote["metadata"]["attribution"]["role"] == "subject"
             assert "## Subject context" in brief
         else:
+            assert quote["metadata"]["subject_identity_unconfirmed"] is True
             assert "## Subject context" not in brief
     finally:
         capture.unlink(missing_ok=True)
