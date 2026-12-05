@@ -40,7 +40,9 @@ Common patterns:
 "${LAST30DAYS_PYTHON}" "${SKILL_DIR}/scripts/last30days.py" --diagnose --include-research-backend
 ```
 
-`--include-research-backend` adds `research_backend` (`hosted` or `local`) to the diagnostic JSON. Include any requested `--corpus`, `--deep-research`, and `--perplexity-search-type` flags to account for local routing. If the user asks to use Tavily, append `--web-backend=tavily` to diagnosis and to the research invocation. The explicit request uses the local Engine. Check `native_web_backend` for `tavily`; if absent, report the missing `TAVILY_API_KEY` from `permission_preflight.action_items` before searching.
+`--include-research-backend` reports `hosted` or `local`. Include requested `--corpus`, `--deep-research`, and `--perplexity-search-type` flags.
+
+**Explicit Tavily or Brave:** carry `--web-backend=tavily` or `--web-backend=brave` into diagnosis and local execution. Check `native_web_backend` and the corresponding credential. Use the route without host WebSearch, including in comparison and hiring modes. Skip host entity and job-board lookups (Steps 0.5–0.75) and supplements (Step 2). Pass `--auto-resolve` even with a supplied query plan. The engine uses the selected backend for resolution and Jobs web search, and can still read employer and ATS sites directly.
 
 ### Hosted API route
 
@@ -572,7 +574,7 @@ Only show lines for platforms where something was resolved. On the Reddit line, 
 - For how_to: prioritize YouTube (tutorials) and Reddit (guides)
 - Primary subquery weight = 1.0, secondary = 0.6-0.8, peripheral = 0.3-0.5
 
-**Available sources (include every active one in the primary subquery):** use the engine's `ACTIVE_SOURCES_LIST`. The normal candidates are reddit, x, youtube, tiktok, instagram, hackernews, and polymarket; X remains part of the normal set when active and is simply omitted when unavailable. Optional: bluesky, truthsocial, threads, pinterest, grounding (web search - only if user has Brave/Exa/Serper key), digg (Digg clusters - only if `digg-pp-cli` is on PATH), v2ex (Chinese developer community - only when the user enabled it with `INCLUDE_SOURCES=v2ex`; when the user asks for V2EX or Chinese developer discussion, add `v2ex` to the full `--search` list), juejin (Chinese developer articles - only when the user enabled it with `INCLUDE_SOURCES=juejin`; when the user asks for Juejin/掘金 or Chinese developer articles, add `juejin` to the full `--search` list). `amazon` and `meta_ads` go in `--search`, not the plan (Step 0.5e / 0.5f)
+**Optional sources:** include active Bluesky, Truth Social, Threads and Pinterest. The engine attaches `grounding` for the selected web backend. Include Digg if `digg-pp-cli` is available. For requested V2EX or Juejin, include `v2ex` or `juejin` in the full `--search` list. `amazon` and `meta_ads` also go in `--search` (Steps 0.5e–0.5f).
 
 **Intent → freshness_mode mapping:**
 - breaking_news, prediction → `strict_recent`
@@ -666,7 +668,7 @@ Add these targeting flags to that engine command before `<<'PLAN_EOF'`:
 - Omit any flag where the value was not resolved (empty).
 
 **For local engine research, if you skipped Steps 0.55 and 0.75 (no WebSearch -- OpenClaw, Codex, etc.), add:**
-- `--auto-resolve` (the engine will use Brave/Exa/Serper to discover subreddits and context, then plans internally)
+- `--auto-resolve` (the engine uses the selected web backend for targeting)
 
 Under a detected agent host, a local engine research run with neither `--plan` nor `--auto-resolve` exits 2 (LAW 7).
 

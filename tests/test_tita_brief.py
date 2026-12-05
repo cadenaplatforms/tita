@@ -140,3 +140,21 @@ def test_review_preserves_partial_and_failed_source_coverage(monkeypatch, tmp_pa
             assert "I found no attributable public remarks" in text
         else:
             assert "topic replies could not be retrieved" in text
+
+
+
+def test_saved_brief_shows_tavily_selection_alongside_independent_coverage_gaps(tmp_path):
+    from types import SimpleNamespace
+
+    from lib import schema
+    from tita import save_outputs
+
+    report = SimpleNamespace(
+        range_from="2026-10-31", range_to="2026-11-30",
+        source_status={"grounding": schema.SourceOutcome("grounding", "ok", detail="Tavily Search.")},
+    )
+    directory = save_outputs(tmp_path, "Northwind", report, [], {
+        "grounding": {"Some relevant records lacked a verifiable publication date."},
+    })
+    brief = (directory / "brief.md").read_text()
+    assert "Tavily Search. Some relevant records lacked a verifiable publication date." in brief

@@ -4183,6 +4183,8 @@ def run(
             ]
     source_status = _finalize_source_status(bundle.source_status, items_by_source)
     _attach_reddit_lane_notes(bundle, source_status)
+    if resolution_failures := config.get("_tavily_resolution_failures"):
+        _attach_tavily_resolution_failures(source_status, resolution_failures)
 
     candidates = weighted_rrf(
         bundle.items_by_source_and_query,
@@ -6604,6 +6606,28 @@ def _resolve_stream_outcome(
     ):
         return captured_outcome
     return artifact_outcome
+
+
+def _attach_tavily_resolution_failures(
+    source_status: dict[str, schema.SourceOutcome],
+    failures: dict[str, str],
+) -> None:
+    states = list(failures.values())
+    summary = ", ".join(f"{label} {state}" for label, state in sorted(failures.items()))
+    detail = f"Tavily Search entity resolution: {summary}."
+    outcome = source_status.get("grounding")
+    if outcome is None:
+        state = min(states, key=lambda token: _FAILURE_SPECIFICITY.get(token, 9))
+        source_status["grounding"] = schema.SourceOutcome("grounding", state, detail=detail)
+        return
+    if outcome.lane_failure_state:
+        states.append(outcome.lane_failure_state)
+    if outcome.state in _FAILURE_SPECIFICITY:
+        states.append(outcome.state)
+    outcome.lane_failure_state = min(states, key=lambda token: _FAILURE_SPECIFICITY.get(token, 9))
+    outcome.state = schema.PARTIAL if outcome.items_returned else outcome.lane_failure_state
+    outcome.attempted = True
+    outcome.detail = " ".join(filter(None, [outcome.detail, detail]))
 
 
 def _finalize_source_status(

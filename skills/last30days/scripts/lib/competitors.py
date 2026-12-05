@@ -316,13 +316,16 @@ def discover_competitors(
     """
     if count < 1:
         return []
-    if not _has_backend(config, backend):
+    if backend == "auto":
+        backend = config.get("_web_backend", "auto")
+    web_options = {"backend": backend} if backend != "auto" else {}
+    if not _has_backend(config, **web_options):
         _log("No web search backend available, skipping competitor discovery")
         return []
 
     exa_names: list[str] = []
     exa_key = grounding.exa_api_key(config)
-    if exa_key and _topic_is_company(config, is_company):
+    if backend in {"auto", "exa"} and exa_key and _topic_is_company(config, is_company):
         exa_names = _exa_competitors(topic, count, exa_key)
         if len(exa_names) >= count:
             _log(
@@ -331,13 +334,13 @@ def discover_competitors(
             )
             return exa_names
 
-    date_range = date_range or dates.get_date_range(lookback_days)
+    date_range = date_range or config.get("_web_resolution_window") or dates.get_date_range(lookback_days)
     queries = _queries_for(topic)
     collected: list[dict] = []
     searches_run = 0
 
     def _search(label: str, query: str) -> tuple[str, list[dict]]:
-        items, _artifact = grounding.web_search(query, date_range, config, backend=backend)
+        items, _artifact = grounding.web_search(query, date_range, config, **web_options)
         return label, items
 
     with ThreadPoolExecutor(max_workers=min(len(queries), MAX_DISCOVERY_WORKERS)) as executor:

@@ -143,12 +143,13 @@ def _search(platform, event, payload, context):
 
 
 def _publisher_page(url, deadline):
+    landed = []
     html = http.get_text(
-        url, accept="text/html", public_only=True, max_bytes=512 * 1024,
+        url, accept="text/html", public_only=True, max_bytes=512 * 1024, landed=landed,
         timeout=3, retries=0, deadline_monotonic=deadline, decode_errors="replace",
         redirect_guard=lambda target: _url(target) is not None,
     )
-    if not isinstance(html, str):
+    if not isinstance(html, str) or not landed or not (public_url := _url(landed[0])):
         return None
     page = ArticlePage()
     try:
@@ -156,7 +157,7 @@ def _publisher_page(url, deadline):
         page.close()
     except (ValueError, AssertionError):
         return None
-    return page
+    return public_url, page
 
 
 def tavily_passages(items, date_range):
@@ -172,24 +173,32 @@ def tavily_passages(items, date_range):
         if url not in pages:
             if len(pages) < 10 and time.monotonic() < deadline:
                 pages[url] = _publisher_page(url, deadline)
-        page = pages.get(url)
+        fetched = pages.get(url)
+        wording = snippet
         published = None
         byline = None
-        if page is not None:
+        if fetched is not None:
+            url, page = fetched
             publication_days = {stamp.date().isoformat() for value in page.published
                                 if (stamp := dates.parse_date(value))}
             if len(publication_days) == 1:
                 published = next(iter(publication_days))
                 if not date_range[0] <= published <= date_range[1]:
                     continue
-                # Search snippets can combine fragments or misattribute speech.
-                # A publisher must show the excerpt verbatim aside from whitespace.
-                if " ".join(snippet.split()) not in " ".join("".join(page.parts).split()):
+                # Use the publisher's surrounding words for date and speaker
+                # attribution. A short result can omit a historical lead-in or
+                # a speaker's affiliation even when the quotation is verbatim.
+                excerpt = " ".join(snippet.split())
+                matching = [passage for passage in "".join(page.parts).split("\n\n")
+                            if excerpt in " ".join(passage.split())]
+                if len(matching) == 1:
+                    wording = matching[0]
+                    if len(page.authors) == 1:
+                        byline = next(iter(page.authors))
+                else:
                     published = None
-                elif len(page.authors) == 1:
-                    byline = next(iter(page.authors))
 
-        for row in _passage("grounding", snippet, title=title, url=url, date=published,
+        for row in _passage("grounding", wording, title=title, url=url, date=published,
                             author=byline, publisher=urlsplit(url).hostname, partial=True):
             row.metadata["web_backend"] = "tavily"
             row.metadata["tavily_date"] = item["metadata"]["tavily_date"]

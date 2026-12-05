@@ -169,11 +169,10 @@ def main(argv=None):
 def finish_run(directory, subject, report, records, gaps, identity, *, include=frozenset(), exclude=frozenset()):
     admitted = tita_admission.admit(subject, report, records, gaps, **identity,
                                     include=include, exclude=exclude)
-    for platform, reasons in gaps.items():
+    for platform in gaps:
         status = report.source_status.setdefault(platform, schema.SourceOutcome(platform, schema.PARTIAL))
         if status.state in {"ok", schema.NO_RESULTS}:
             status.state = schema.PARTIAL
-        status.detail = " ".join(filter(None, [status.detail, *sorted(reasons)]))
     dest = save_outputs(Path(directory), subject, report, admitted, gaps)
     print(dest / "brief.md")
     print(dest / "archive.jsonl")
