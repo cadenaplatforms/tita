@@ -2,7 +2,7 @@
 
 Read for explicit comparison intent before engine execution and synthesis. The root output laws define the comparison exceptions.
 
-Comparison execution uses the local engine only. Follow the research runbook's backend diagnosis first. If it selects the hosted API, ask whether to run locally and wait for the user's choice before resolving entities, planning, or submitting research.
+Comparison execution uses the local engine only. Follow the research runbook's backend diagnosis first. If it selects the hosted API, ask whether to run locally and wait for the user's choice before resolving entities, planning, or submitting research. For explicit Tavily or Brave, use the route without host WebSearch and carry the selected `--web-backend` flag into the command.
 
 ## If QUERY_TYPE = COMPARISON
 

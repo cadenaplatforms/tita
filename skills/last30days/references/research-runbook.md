@@ -42,7 +42,7 @@ Common patterns:
 
 `--include-research-backend` reports `hosted` or `local`. Include requested `--corpus`, `--deep-research`, and `--perplexity-search-type` flags.
 
-**Explicit Tavily or Brave:** carry `--web-backend=tavily` or `--web-backend=brave` into diagnosis and local execution. Check `native_web_backend` and the corresponding credential. Use the route without host WebSearch, including in comparison and hiring modes. Skip host entity and job-board lookups (Steps 0.5–0.75) and supplements (Step 2). Pass `--auto-resolve` even with a supplied query plan. The engine uses the selected backend for resolution and Jobs web search, and can still read employer and ATS sites directly.
+**Explicit Tavily or Brave:** pass `--web-backend=tavily` or `--web-backend=brave` to diagnosis and execution. Verify `native_web_backend` and its credential. Follow the local route without host WebSearch in every mode, including comparisons and hiring. Skip Steps 0.5–0.75 and 2. Pass `--auto-resolve` even with a supplied plan. Include `grounding` in any supplied plan when diagnosis lists it and scope permits, even if it is the only source. Direct employer and ATS reads still apply.
 
 ### Hosted API route
 
@@ -598,8 +598,8 @@ Store your plan as `QUERY_PLAN_JSON` - you'll pass it to the script in the next 
 
 **For local engine research, verify all of the following before submitting the command. Hosted API research follows its separate route above.**
 
-1. With host WebSearch, complete Steps 0.55 and 0.75 before running the engine. Pass `--plan -` with the quoted JSON heredoc and every targeting flag resolved in Step 0.55. Return to either step if it was skipped.
-2. Without host WebSearch, skip Steps 0.55 and 0.75 and pass `--auto-resolve`.
+1. On the host WebSearch route, complete Steps 0.55 and 0.75. Pass `--plan -` with the quoted JSON heredoc and resolved targeting flags.
+2. Without host WebSearch or with explicit Tavily or Brave, skip Steps 0.55 and 0.75 and pass `--auto-resolve`.
 3. Use `--emit=compact` for the standard research flow. Reserve `--emit md` for inspection.
 
 ---
@@ -611,7 +611,7 @@ Store your plan as `QUERY_PLAN_JSON` - you'll pass it to the script in the next 
 
 Run in the foreground with a `300000` ms timeout for ordinary research. For `--deep-research`, allow the configured `LAST30DAYS_PERPLEXITY_DEEP_TIMEOUT_SECONDS` (default 600 seconds) plus five minutes. If foreground time is limited, start one managed background task or persistent session and wait for it to finish without resubmitting.
 
-**For local engine research on hosts with web search, pass your QUERY_PLAN_JSON via the --plan flag.** This tells the Python script to use your plan instead of its internal planner. For local research without host web search, omit `--plan` and use `--auto-resolve`.
+**On the host WebSearch route, pass QUERY_PLAN_JSON via `--plan`.** On the route without host WebSearch, use `--auto-resolve` and carry any selected web backend.
 
 **For local engine research, include `--x-handle={RESOLVED_HANDLE}` in the command. For comparison mode, use the single parallel comparison invocation in `comparison.md`, with outer targeting for the main entity and per-peer targeting in `--competitors-plan`. Also include the resolved Step 0.55 flags listed below.**
 
@@ -667,8 +667,7 @@ Add these targeting flags to that engine command before `<<'PLAN_EOF'`:
 - `--trustpilot-domain={RESOLVED_TRUSTPILOT_DOMAIN}` (from Step 0.5d, only when `trustpilot_can_run`; the flag also activates Trustpilot)
 - Omit any flag where the value was not resolved (empty).
 
-**For local engine research, if you skipped Steps 0.55 and 0.75 (no WebSearch -- OpenClaw, Codex, etc.), add:**
-- `--auto-resolve` (the engine uses the selected web backend for targeting)
+**If you skipped Steps 0.55 and 0.75, add `--auto-resolve` for engine targeting.**
 
 Under a detected agent host, a local engine research run with neither `--plan` nor `--auto-resolve` exits 2 (LAW 7).
 
@@ -684,7 +683,7 @@ Under a detected agent host, a local engine research run with neither `--plan` n
 
 ## STEP 2: HOST WEB SEARCH SUPPLEMENTS AFTER SCRIPT COMPLETES
 
-If host web search is unavailable, skip this step. Otherwise, after the script finishes, do WebSearch to supplement with blogs, tutorials, and news, through one post-engine isolated web search dispatch.
+Skip this step when host WebSearch is unavailable or Tavily or Brave is explicitly selected. Otherwise, use one post-engine isolated WebSearch dispatch for blogs, tutorials, and news.
 
 **Run 2-3 post-engine WebSearch supplements. This is a SEPARATE budget from Step 0.55 pre-research. Pre-research WebSearches DO NOT count against this budget.**
 
@@ -692,7 +691,6 @@ If host web search is unavailable, skip this step. Otherwise, after the script f
 - Zero supplements is almost never correct. The social-first engine misses long-form analysis, critic reactions, and news context that shape good synthesis. If you are tempted to skip supplements, run at least 2.
 - Ceiling: 3. Do not fire 5+ "just in case" - that is what pushed runtimes to 9 minutes on earlier validation.
 
-For every research mode on a host with web search, do supplements after the engine. Web search alone does not replace the engine.
 
 Choose search queries based on QUERY_TYPE:
 

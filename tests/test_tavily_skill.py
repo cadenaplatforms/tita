@@ -368,3 +368,147 @@ def test_jobs_general_web_search_uses_the_explicit_backend(run_skill, monkeypatc
                      "--as-of", today, "--company", "Northwind:https://harbor.example") == 0
     assert any("Northwind careers jobs" in query for query in queries)
     assert "jobs" in json.loads(capsys.readouterr().out)["source_status"]
+
+
+@pytest.mark.parametrize("brave_key", ["", "dummy-brave"])
+def test_mcp_style_brave_preflight_and_diagnose_follow_the_pin(brave_key, monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv("LAST30DAYS_API_KEY", "dummy-hosted")
+    monkeypatch.setenv("LAST30DAYS_API_BASE", "https://hosted.example")
+    monkeypatch.setenv("BRAVE_API_KEY", brave_key)
+    monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
+    monkeypatch.setenv("EXA_API_KEY", "dummy-exa")
+    monkeypatch.setattr(http, "request", lambda *a, **kw: pytest.fail("Unexpected network request"))
+
+    monkeypatch.setattr(sys, "argv", [
+        "last30days.py", "--web-backend=brave", "--preflight", "--save-dir", "",
+        "--preflight-report-on-save-dir", str(tmp_path), "--no-browser-cookies", "--emit=json",
+    ])
+    assert last30days.main() == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["network"]["hosted_mode"] is False
+    assert report["network"]["web_backend"] == ("brave" if brave_key else None)
+    assert ("grounding" in report["network"]["available_sources"]) == bool(brave_key)
+    assert report["status"] == ("ready" if brave_key else "action_needed")
+    if not brave_key:
+        assert any("BRAVE_API_KEY" in item for item in report["action_items"])
+
+    monkeypatch.setattr(sys, "argv", [
+        "last30days.py", "--web-backend=brave", "--diagnose", "--no-browser-cookies",
+    ])
+    assert last30days.main() == 0
+    diagnose = json.loads(capsys.readouterr().out)
+    assert diagnose["native_web_backend"] == ("brave" if brave_key else None)
+    assert ("grounding" in diagnose["available_sources"]) == bool(brave_key)
+    assert diagnose["permission_preflight"]["network"]["hosted_mode"] is False
+
+
+@pytest.mark.parametrize(("failure", "state"), [(401, "auth-failed"), (429, "rate-limited"), (None, "timeout")])
+def test_jobs_reports_a_tavily_careers_failure_after_a_successful_fallback(
+    failure, state, run_skill, monkeypatch, capsys,
+):
+    monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
+    today = datetime.now(timezone.utc).date().isoformat()
+    queries = []
+
+    def replay(method, url, **kwargs):
+        if method == "GET" and not url.startswith("https://api.search.brave.com/"):
+            raise http.HTTPError("fixture page absent", status_code=404)
+        assert (method, url) == ("POST", TAVILY_URL)
+        query = kwargs["json_data"]["query"]
+        if query == "northwind":
+            return {"results": []}
+        queries.append(query)
+        if query == "Northwind careers jobs":
+            raise http.HTTPError("fixture failure", status_code=failure, outcome_state=state)
+        assert query == "Northwind careers jobs hiring"
+        return {"results": [{
+            "url": "https://boards.greenhouse.io/northwind/jobs/12345",
+            "title": "Northwind Software Engineer",
+            "content": "Northwind is hiring a software engineer.",
+            "published_date": today,
+        }]}
+
+    monkeypatch.setattr(http, "request", replay)
+    assert run_skill("last30days", "--web-backend=tavily", "--search=jobs", "--hiring-signals",
+                     "--as-of", today, "--company", "Northwind:https://harbor.example") == 0
+    assert set(queries) == {"Northwind careers jobs", "Northwind careers jobs hiring"}
+    outcome = json.loads(capsys.readouterr().out)["source_status"]["jobs"]
+    assert outcome["state"] == "partial"
+    assert outcome["lane_failure_state"] == state
+    assert "Tavily Search" in outcome["detail"]
+    assert "careers page" in outcome["detail"]
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_tita_verified_quote_by_a_person_subject_stays_out_of_outside_speakers(
+    confirmed, run_skill, tmp_path, monkeypatch, capsys,
+):
+    monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
+    snippet = f'Lina Pérez said, "{QUOTE}"'
+    passage = f"Northwind ferry riders spoke out. {snippet}" if confirmed else snippet
+
+    def replay(method, url, **kwargs):
+        if (method, url) == ("POST", TAVILY_URL):
+            return {"results": [{"url": ARTICLE_URL, "title": "Lina Pérez and Northwind ferry",
+                                 "content": snippet, "published_date": WINDOW_END}]}
+        assert (method, url) == ("GET", ARTICLE_URL)
+        page = f'<meta property="article:published_time" content="{WINDOW_END}"><p>{passage}</p>'
+        return (page, SimpleNamespace(url=url)) if kwargs.get("return_headers") else page
+
+    monkeypatch.setattr(http, "request", replay)
+    monkeypatch.syspath_prepend(str(TITA_SCRIPTS))
+    import tita
+    import tita_review
+
+    assert tita.main(["Lina Pérez", "--person", "--identity-anchor", "Northwind",
+                      "--web-backend=tavily", "--as-of", WINDOW_END,
+                      "--save-dir", str(tmp_path), "--prepare-review"]) == 0
+    capture = Path(capsys.readouterr().out.strip())
+    try:
+        decisions = tmp_path / "decisions.json"
+        decisions.write_text("{}", encoding="utf-8")
+        assert tita_review.main([str(capture), str(decisions)]) == 0
+        brief_path, archive_path = map(Path, capsys.readouterr().out.strip().splitlines())
+        rows = [json.loads(line) for line in archive_path.read_text().splitlines()]
+        quote, = [row for row in rows if row["contribution_type"] == "reported_quote"]
+        brief = brief_path.read_text()
+        assert quote["original_text"] == QUOTE
+        assert "Current attributable outside speakers: 0." in brief
+        if confirmed:
+            assert quote["metadata"]["subject_voice"] is True
+            assert quote["metadata"]["attribution"]["role"] == "subject"
+            assert "## Subject context" in brief
+        else:
+            assert "## Subject context" not in brief
+    finally:
+        capture.unlink(missing_ok=True)
+
+
+def test_comparison_keeps_tavily_discovery_failure_with_a_successful_peer(
+    run_skill, monkeypatch, capsys,
+):
+    monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
+
+    def replay(method, url, **kwargs):
+        assert (method, url) == ("POST", TAVILY_URL)
+        query = kwargs["json_data"]["query"]
+        if query == "Northwind competitors":
+            raise http.HTTPError("fixture rate limit", status_code=429)
+        if query == "Northwind alternatives":
+            title, excerpt = "Quayside", "another ferry operator"
+        elif query == "northwind":
+            title, excerpt = "Northwind ferry reviews", "Northwind riders praised the evening ferry."
+        else:
+            return {"results": []}
+        return {"results": [{"url": ARTICLE_URL, "title": title, "content": excerpt,
+                             "published_date": WINDOW_END}]}
+
+    monkeypatch.setattr(http, "request", replay)
+    assert run_skill("last30days", "--web-backend=tavily", "--competitors=1") == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["entities"] == ["Northwind", "Quayside"]
+    main, peer = (entry["report"]["source_status"]["grounding"] for entry in report["reports"])
+    assert main["state"] == "partial"
+    assert main["lane_failure_state"] == "rate-limited"
+    assert "competitor discovery" in main["detail"]
+    assert "competitor discovery" not in peer.get("detail", "")

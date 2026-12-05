@@ -18,6 +18,7 @@ from . import dates, env, fusion, health, http, parallel_mcp, proxy, public_host
 
 
 WEB_BACKEND_CHOICES = ("auto", "brave", "tavily", "exa", "serper", "parallel", "parallel-mcp", "keyless", "none")
+LOCAL_WEB_BACKEND_KEYS = {"brave": "BRAVE_API_KEY", "tavily": "TAVILY_API_KEY"}
 TAVILY_KEY_REQUIRED = "TAVILY_API_KEY is required for --web-backend=tavily."
 
 

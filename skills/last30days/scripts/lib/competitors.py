@@ -16,7 +16,7 @@ import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from . import company_resolve, dates, grounding, log
+from . import company_resolve, dates, grounding, http, log
 from .resolve import _has_backend
 
 # Peer cap vs total vs-entity cap (main + peers).
@@ -289,6 +289,7 @@ def discover_competitors(
     is_company: bool | None = None,
     backend: str = "auto",
     date_range: tuple[str, str] | None = None,
+    web_failures: dict[str, str] | None = None,
 ) -> list[str]:
     """Discover `count` peer entities for `topic` via web search.
 
@@ -308,6 +309,7 @@ def discover_competitors(
             signal) already established this topic as a company. False
             skips the company index. None reads ``config["_company"]`` /
             ``config["_company_signal"]``.
+        web_failures: When provided, receives states of failed Tavily lookups.
 
     Returns:
         A list of up to `count` entity names, deduped and ordered by score.
@@ -356,6 +358,11 @@ def discover_competitors(
                 searches_run += 1
             except Exception as exc:
                 _log(f"Search failed for {label}: {exc}")
+                if backend == "tavily" and web_failures is not None:
+                    web_failures[label] = (
+                        exc.outcome_state if isinstance(exc, http.HTTPError)
+                        else http.classify_failure(message=str(exc))
+                    )
 
     serp_names = _extract_peer_entities(collected, topic, limit=count) if collected else []
     entities = _merge_peer_names(exa_names, serp_names, limit=count)

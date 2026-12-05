@@ -49,7 +49,8 @@ def _quotable(row):
 
 def _outside(row):
     return (_quotable(row) and row.metadata.get("window_role") == "current"
-            and not row.metadata.get("subject_voice"))
+            and not row.metadata.get("subject_voice")
+            and not row.metadata.get("subject_identity_unconfirmed"))
 
 
 def _excerpt(row):
