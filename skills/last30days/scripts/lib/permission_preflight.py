@@ -250,6 +250,7 @@ def build(
     )
 
     providers = dict(diagnose.get("providers") or {})
+    tavily_key_present = _has_secret(config.get("TAVILY_API_KEY"))
     credentials = {
         "google": {
             "present": bool(
@@ -289,7 +290,8 @@ def build(
             "label": PROVIDER_CREDENTIALS["x_cookies"],
         },
         "brave": {"present": _has_secret(config.get("BRAVE_API_KEY")), "label": PROVIDER_CREDENTIALS["brave"]},
-        "tavily": {"present": _has_secret(config.get("TAVILY_API_KEY")), "label": PROVIDER_CREDENTIALS["tavily"]},
+        **({"tavily": {"present": tavily_key_present, "label": PROVIDER_CREDENTIALS["tavily"]}}
+           if tavily_selected or tavily_key_present else {}),
         "exa": {"present": _has_secret(config.get("EXA_API_KEY")), "label": PROVIDER_CREDENTIALS["exa"]},
         "serper": {"present": _has_secret(config.get("SERPER_API_KEY")), "label": PROVIDER_CREDENTIALS["serper"]},
         "parallel": {"present": _has_secret(config.get("PARALLEL_API_KEY")), "label": PROVIDER_CREDENTIALS["parallel"]},

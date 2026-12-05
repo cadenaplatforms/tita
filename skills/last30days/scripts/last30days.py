@@ -4068,7 +4068,7 @@ def _will_tentatively_use_hosted_api(args: argparse.Namespace, topic: str) -> bo
         or args.deep_research
         or args.discover is not None
         or args.drill
-        or args.web_backend == "tavily"
+        or args.web_backend in {"tavily", "brave"}
     ):
         return False
     if args.perplexity_search_type is not None and env.read_secret_env("PERPLEXITY_API_KEY"):
@@ -5312,7 +5312,7 @@ def _main(
         and not args.record_fixtures
         and not resolved_corpus_dirs
         and not args.deep_research
-        and args.web_backend != "tavily"
+        and args.web_backend not in {"tavily", "brave"}
         and (args.perplexity_search_type is None or not config.get("PERPLEXITY_API_KEY"))
     )
     # Validate hosted-only clarification flags before reloading local cookies or
@@ -5771,6 +5771,8 @@ def _main(
         if person_ctx is not None:
             config["_person"] = person_ctx
 
+        config["_web_resolution_window"] = requested_window
+        explicit_resolution = args.web_backend in {"tavily", "brave"}
         auto_resolve_topic = topic
         if args.competitors_list is None and (args.competitors is None or comp_plan):
             from lib import planner as _planner
@@ -5779,7 +5781,7 @@ def _main(
                 auto_resolve_topic = vs_entities[0]
         if (
             not args.auto_resolve
-            and not external_plan
+            and (not external_plan or explicit_resolution)
             and not args.x_handle
             and not args.mock
             and _looks_like_entity_topic(auto_resolve_topic)
@@ -5790,12 +5792,11 @@ def _main(
                 "resolving the subject's handle so its own posts are not pruned\n"
             )
 
-        if args.auto_resolve and not external_plan:
+        if args.auto_resolve and (not external_plan or explicit_resolution):
             from lib import resolve
-            resolution = resolve.auto_resolve(
-                auto_resolve_topic, config, backend=args.web_backend,
-                date_range=requested_window if args.web_backend != "auto" else None,
-            )
+            resolution = resolve.auto_resolve(auto_resolve_topic, config)
+            if resolution.get("web_failures"):
+                config["_tavily_resolution_failures"] = resolution["web_failures"]
             if resolution.get("subreddits") and not subreddits:
                 subreddits = resolution["subreddits"]
                 sys.stderr.write(f"[AutoResolve] Subreddits: {', '.join(subreddits)}\n")
@@ -6105,7 +6106,7 @@ def _main(
             if comp_explicit:
                 discovered = comp_explicit
             else:
-                if not resolve_mod._has_backend(config, args.web_backend) and not args.mock:
+                if not resolve_mod._has_backend(config) and not args.mock:
                     sys.stderr.write(
                         "[Competitors] Cannot auto-discover peers without help.\n"
                         "\n"
@@ -6131,8 +6132,6 @@ def _main(
                     return 2
                 discovered = competitors_mod.discover_competitors(
                     topic, comp_count, config, lookback_days=args.lookback_days,
-                    backend=args.web_backend,
-                    date_range=requested_window if args.web_backend != "auto" else None,
                     is_company=(
                         not main_company.get("company_via_person")
                         and main_company.get("company_peer_discovery")
@@ -6194,6 +6193,7 @@ def _main(
                 # Resolution belongs to each entity, not the shared command.
                 entity_config = dict(peer_base_config)
                 entity_config.pop("_auto_resolve_context", None)
+                entity_config.pop("_tavily_resolution_failures", None)
                 # The main topic's company flags and run-scoped transient keys
                 # are not a peer's.
                 entity_config.pop("_company", None)
@@ -6264,6 +6264,8 @@ def _main(
                             f"{type(exc).__name__}: {exc}\n"
                         )
                         r = {}
+                    if r.get("web_failures"):
+                        entity_config["_tavily_resolution_failures"] = r["web_failures"]
                     resolved["x_handle"] = r.get("x_handle", "") or ""
                     resolved["subreddits"] = list(r.get("subreddits") or [])
                     resolved["github_user"] = r.get("github_user", "") or ""

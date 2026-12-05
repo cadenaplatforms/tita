@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
+from datetime import date
 from html.parser import HTMLParser
 from typing import Optional
 from urllib.parse import urlsplit
@@ -72,6 +72,8 @@ def _merge_category_peers(topic: str, subreddits: list[str]) -> tuple[list[str],
 
 def _has_backend(config: dict, backend: str = "auto") -> bool:
     """The automatic keyless floor does not enable entity resolution."""
+    if backend == "auto":
+        backend = config.get("_web_backend", "auto")
     if backend == "auto":
         return grounding.configured_backend(config) is not None
     return backend != "none" and backends.resolve("web", config, pin=backend).active_backend == backend
@@ -589,27 +591,29 @@ def auto_resolve(
         "searches_run": 0,
     }
 
-    if not _has_backend(config, backend):
+    if backend == "auto":
+        backend = config.get("_web_backend", "auto")
+    web_options = {"backend": backend} if backend != "auto" else {}
+    if not _has_backend(config, **web_options):
         _log("No web search backend available, skipping resolve")
         return empty
 
-    date_range = date_range or dates.get_date_range(30)
-    now = datetime.now(timezone.utc)
-    current_month = now.strftime("%B")
-    current_year = now.strftime("%Y")
+    date_range = date_range or config.get("_web_resolution_window") or dates.get_date_range(30)
+    window_end = date.fromisoformat(date_range[1]).strftime("%B %Y")
 
     queries = {
         "subreddit": f"{topic} subreddit reddit",
-        "news": f"{topic} news {current_month} {current_year}",
+        "news": f"{topic} news {window_end}",
         "x_handle": f"{topic} X twitter handle",
         "github": f"{topic} github profile site:github.com",
     }
 
     results: dict[str, list[dict]] = {}
     searches_run = 0
+    web_failures = {}
 
     def _search(label: str, query: str) -> tuple[str, list[dict]]:
-        items, _artifact = grounding.web_search(query, date_range, config, backend=backend)
+        items, _artifact = grounding.web_search(query, date_range, config, **web_options)
         return label, items
 
     with ThreadPoolExecutor(max_workers=3) as executor:
@@ -626,6 +630,11 @@ def auto_resolve(
             except Exception as exc:
                 _log(f"Search failed for {label}: {exc}")
                 results[label] = []
+                if backend == "tavily":
+                    web_failures[label] = (
+                        exc.outcome_state if isinstance(exc, http.HTTPError) else
+                        http.classify_failure(message=str(exc))
+                    )
 
     subreddits = _extract_subreddits(results.get("subreddit", []))
     x_handle = _extract_x_handle(results.get("x_handle", []))
@@ -652,4 +661,5 @@ def auto_resolve(
         "context": context,
         "category": category,
         "searches_run": searches_run,
+        **({"web_failures": web_failures} if web_failures else {}),
     }

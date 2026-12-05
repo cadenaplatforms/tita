@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 
 import pytest
@@ -126,7 +127,7 @@ def test_tita_reviews_partial_snippets_and_archives_only_verified_publication(
             return {"results": results}
         if method == "GET" and url in pages:
             assert kwargs["public_only"] is True
-            return pages[url]
+            return (pages[url], SimpleNamespace(url=url)) if kwargs.get("return_headers") else pages[url]
         pytest.fail(f"Unexpected request {method} {url}")
 
     monkeypatch.setattr(http, "request", replay)
@@ -150,10 +151,60 @@ def test_tita_reviews_partial_snippets_and_archives_only_verified_publication(
         decisions = tmp_path / "decisions.json"
         decisions.write_text("{}", encoding="utf-8")
         assert tita_review.main([str(capture), str(decisions)]) == 0
-        _, archive_path = map(Path, capsys.readouterr().out.strip().splitlines())
+        brief_path, archive_path = map(Path, capsys.readouterr().out.strip().splitlines())
+        brief = brief_path.read_text()
+        assert "Tavily Search." in brief
+        assert "Some relevant records lacked a verifiable publication date." in brief
         published = [json.loads(line) for line in archive_path.read_text().splitlines()]
         assert {row["source_url"] for row in published} == {ARTICLE_URL}
         assert any(row["original_text"] == QUOTE for row in published)
+    finally:
+        capture.unlink(missing_ok=True)
+
+
+def test_tita_uses_the_public_landing_page_and_quote_introduction(
+    run_skill, tmp_path, monkeypatch, capsys,
+):
+    monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
+    landing = "https://publisher.example/archive/ferry"
+    snippet = f'Lina Pérez said, "{QUOTE}"'
+    passage = f"In 2019, Northwind spokesperson {snippet}"
+
+    def replay(method, url, **kwargs):
+        if (method, url) == ("POST", TAVILY_URL):
+            return {"results": [{"url": ARTICLE_URL, "title": "Northwind ferry", "content": snippet,
+                                 "published_date": WINDOW_END}]}
+        assert (method, url) == ("GET", ARTICLE_URL)
+        assert kwargs["public_only"] is True
+        page = (f'<meta property="article:published_time" content="{WINDOW_END}">'
+                f'<meta name="author" content="Jo Park"><p>{passage}</p>')
+        return (page, SimpleNamespace(url=landing)) if kwargs.get("return_headers") else page
+
+    monkeypatch.setattr(http, "request", replay)
+    assert run_skill("tita", "--web-backend=tavily", "--prepare-review") == 0
+    capture = Path(capsys.readouterr().out.strip())
+    try:
+        staged = json.loads(capture.read_text())
+        quote = next(row for row in staged["candidates"] if row["contribution_type"] == "reported_quote")
+        parent = next(row for row in staged["candidates"] if row["id"] == quote["parent_id"])
+        assert parent["original_text"] == passage
+        assert quote["original_text"] == QUOTE
+        assert quote["source_url"] == parent["source_url"] == landing
+        assert quote["metadata"]["publisher"] == "publisher.example"
+        assert quote["metadata"]["quoted_year"] == 2019
+        assert staged["proposed"][quote["id"]] == "context"
+
+        import tita_review
+
+        decisions = tmp_path / "decisions.json"
+        decisions.write_text("{}", encoding="utf-8")
+        assert tita_review.main([str(capture), str(decisions)]) == 0
+        brief_path, archive_path = map(Path, capsys.readouterr().out.strip().splitlines())
+        published = [json.loads(line) for line in archive_path.read_text().splitlines()]
+        archived = next(row for row in published if row["id"] == quote["id"])
+        assert archived["metadata"]["attribution"]["role"] == "spokesperson"
+        assert archived["metadata"]["subject_voice"] is True
+        assert "Current attributable outside speakers: 0." in brief_path.read_text()
     finally:
         capture.unlink(missing_ok=True)
 
@@ -196,7 +247,7 @@ def test_explicit_tavily_surfaces_provider_failure(skill, failure, state, run_sk
         try:
             status = json.loads(capture.read_text())["source_status"]["grounding"]
         finally:
-            capture.unlink()
+            capture.unlink(missing_ok=True)
     else:
         status = json.loads(output)["source_status"]["grounding"]
     assert status["state"] == state and status["attempted"]
@@ -219,6 +270,48 @@ def test_last30days_resolution_uses_explicit_tavily_and_research_dates(run_skill
     assert run_skill("last30days", "--auto-resolve", "--web-backend=tavily") == 0
     assert f"{SUBJECT} subreddit reddit" in queries
     assert f"{SUBJECT} X twitter handle" in queries
+
+
+@pytest.mark.parametrize("failure,state", [
+    (401, "auth-failed"),
+    (429, "rate-limited"),
+    ("timeout", "timeout"),
+])
+def test_host_plan_keeps_pinned_resolution_failures_when_grounding_returns_evidence(
+    failure, state, run_skill, monkeypatch, capsys,
+):
+    monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
+    monkeypatch.setenv("BRAVE_API_KEY", "dummy-brave")
+    monkeypatch.setenv("LAST30DAYS_HOST_AGENT", "1")
+    queries = []
+
+    def replay(method, url, **kwargs):
+        assert (method, url) == ("POST", TAVILY_URL)
+        body = kwargs["json_data"]
+        assert (body["start_date"], body["end_date"]) == (WINDOW_START, WINDOW_END)
+        query = body["query"]
+        queries.append(query)
+        if query == f"{SUBJECT} X twitter handle":
+            if failure == "timeout":
+                raise http.DeadlineExceeded(dispatched=True)
+            raise http.HTTPError(f"HTTP {failure}", status_code=failure)
+        if query == QUERY:
+            return {"results": [{"url": ARTICLE_URL, "title": SUBJECT, "content": ARTICLE}]}
+        return {"results": []}
+
+    monkeypatch.setattr(http, "request", replay)
+    plan = {"intent": "opinion", "freshness_mode": "strict_recent", "cluster_mode": "none",
+            "subqueries": [{"label": "primary", "search_query": QUERY, "ranking_query": QUERY,
+                            "sources": ["grounding"]}]}
+    assert run_skill("last30days", "--auto-resolve", "--web-backend=tavily",
+                     "--plan", json.dumps(plan)) == 0
+    assert f"{SUBJECT} news November 2026" in queries
+    report = json.loads(capsys.readouterr().out)
+    outcome = report["source_status"]["grounding"]
+    assert outcome["state"] == "partial"
+    assert outcome["lane_failure_state"] == state
+    assert f"x_handle {state}" in outcome["detail"]
+    assert outcome["items_returned"] == 1
 
 
 @pytest.mark.parametrize("key", ["", "dummy-tavily"])
