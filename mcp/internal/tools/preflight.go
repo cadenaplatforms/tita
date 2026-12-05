@@ -20,6 +20,7 @@ func registerPreflightTool(s *server.MCPServer, cfg Config) {
 					"First use may initialize the local engine cache.",
 			),
 			mcplib.WithString("format", mcplib.Description("Output shape: 'text' (default) for a concise summary or 'json' for structured details.")),
+			webBackendToolOption(),
 			mcplib.WithReadOnlyHintAnnotation(true),
 			mcplib.WithDestructiveHintAnnotation(false),
 			mcplib.WithOpenWorldHintAnnotation(false),
@@ -30,7 +31,13 @@ func registerPreflightTool(s *server.MCPServer, cfg Config) {
 
 func makePreflightHandler(cfg Config) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToolResult, error) {
-		format, err := preflightFormatArgument(req.GetArguments())
+		args := req.GetArguments()
+		format, err := preflightFormatArgument(args)
+		if err != nil {
+			return mcplib.NewToolResultError(err.Error()), nil
+		}
+
+		webFlags, err := webBackendFlags(args)
 		if err != nil {
 			return mcplib.NewToolResultError(err.Error()), nil
 		}
@@ -51,9 +58,11 @@ func makePreflightHandler(cfg Config) server.ToolHandlerFunc {
 		if err != nil {
 			return mcplib.NewToolResultError(err.Error()), nil
 		}
+		runArgs := append(webFlags, preflightRunArgs(format, saveDir)...)
+		runArgs = append(runArgs, "--preflight-engine-cache-dir", cacheDir)
 		res, runErr := engine.Run(ctx, engine.RunOptions{
 			CacheDir: cacheDir,
-			Args:     append(preflightRunArgs(format, saveDir), "--preflight-engine-cache-dir", cacheDir),
+			Args:     runArgs,
 			ExtraEnv: researchExtraEnv(),
 		})
 		if runErr != nil {

@@ -2617,7 +2617,11 @@ def diagnose(
         and health.probe_dependency("node").status == health.OK
     )
     native_web_backend = None
-    if config.get("BRAVE_API_KEY"):
+    pinned_web_backend = config.get("_web_backend")
+    web_backend_key = grounding.LOCAL_WEB_BACKEND_KEYS.get(pinned_web_backend)
+    if web_backend_key:
+        native_web_backend = pinned_web_backend if config.get(web_backend_key) else None
+    elif config.get("BRAVE_API_KEY"):
         native_web_backend = "brave"
     elif config.get("EXA_API_KEY"):
         native_web_backend = "exa"
@@ -2710,6 +2714,13 @@ def diagnose(
         "credential_destinations": credential_destinations,
         "local_writes": local_writes,
     }
+    if web_backend_key:
+        sources = diag["available_sources"]
+        if native_web_backend and "grounding" not in _excluded_sources(config):
+            if "grounding" not in sources:
+                sources.append("grounding")
+        elif "grounding" in sources:
+            sources.remove("grounding")
     diag["permission_preflight"] = permission_preflight.build(
         config, diag, requested_sources=requested_sources,
     )
@@ -3077,7 +3088,7 @@ def run(
         available.append("corpus")
     if web_backend == "none":
         available = [s for s in available if s != "grounding"]
-    elif web_backend in ("brave", "exa", "serper", "parallel", "parallel-mcp", "keyless") and "grounding" not in available:
+    elif web_backend in ("brave", "tavily", "exa", "serper", "parallel", "parallel-mcp", "keyless") and "grounding" not in available:
         available.append("grounding")
     if (
         hiring_signals_mode
@@ -4173,6 +4184,15 @@ def run(
             ]
     source_status = _finalize_source_status(bundle.source_status, items_by_source)
     _attach_reddit_lane_notes(bundle, source_status)
+    if resolution_failures := config.get("_tavily_resolution_failures"):
+        _attach_tavily_lookup_failures(source_status, resolution_failures, "entity resolution")
+    if competitor_failures := config.get("_tavily_competitor_failures"):
+        _attach_tavily_lookup_failures(source_status, competitor_failures, "competitor discovery")
+    if (jobs_budget := config["_jobs_lane"].get("budget")) and jobs_budget.tavily_careers_failure:
+        _attach_tavily_lookup_failures(
+            source_status, {"careers page": jobs_budget.tavily_careers_failure},
+            "Jobs discovery", source="jobs",
+        )
 
     candidates = weighted_rrf(
         bundle.items_by_source_and_query,
@@ -5496,7 +5516,7 @@ def _search_jobs_lane(
             artifact["board_of"] = stated
     if not items and not _is_jobs_board("jobs", artifact) and not (
         budget.stopped_at or budget.spent() or budget.has_unanswered()
-        or artifact.get("job_site_unreadable")
+        or artifact.get("job_site_unreadable") or budget.tavily_careers_failure
     ):
         jobs.log_no_board([name, *hosts])
     # Nothing failed and time was left: the answer will not change on a
@@ -6594,6 +6614,31 @@ def _resolve_stream_outcome(
     ):
         return captured_outcome
     return artifact_outcome
+
+
+def _attach_tavily_lookup_failures(
+    source_status: dict[str, schema.SourceOutcome],
+    failures: dict[str, str],
+    lookup: str,
+    *,
+    source: str = "grounding",
+) -> None:
+    states = list(failures.values())
+    summary = ", ".join(f"{label} {state}" for label, state in sorted(failures.items()))
+    detail = f"Tavily Search {lookup}: {summary}."
+    outcome = source_status.get(source)
+    if outcome is None:
+        state = min(states, key=lambda token: _FAILURE_SPECIFICITY.get(token, 9))
+        source_status[source] = schema.SourceOutcome(source, state, detail=detail)
+        return
+    if outcome.lane_failure_state:
+        states.append(outcome.lane_failure_state)
+    if outcome.state in _FAILURE_SPECIFICITY:
+        states.append(outcome.state)
+    outcome.lane_failure_state = min(states, key=lambda token: _FAILURE_SPECIFICITY.get(token, 9))
+    outcome.state = schema.PARTIAL if outcome.items_returned else outcome.lane_failure_state
+    outcome.attempted = True
+    outcome.detail = " ".join(filter(None, [outcome.detail, detail]))
 
 
 def _finalize_source_status(

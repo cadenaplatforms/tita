@@ -26,7 +26,8 @@ def prepare(directory, subject, report, records, gaps, identity):
     proposed = admit(subject, report, records, {}, **identity)
     state = {key: {"source": outcome.source, "state": outcome.state,
                    "attempted": outcome.attempted, "items_returned": outcome.items_returned,
-                   "lane_failure_state": outcome.lane_failure_state}
+                   "lane_failure_state": outcome.lane_failure_state,
+                   "detail": outcome.detail}
              for key, outcome in report.source_status.items()}
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False,
                                      prefix="tita-review-", suffix=".json") as output:

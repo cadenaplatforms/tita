@@ -13,7 +13,7 @@ from uuid import uuid4
 RUNTIME = Path(__file__).resolve().parent
 sys.path[:0] = [str(RUNTIME), str(RUNTIME.parents[1] / "last30days" / "scripts")]
 from last30days import resolve_requested_sources
-from lib import dates, env, person, pipeline, schema, source_capture, x_envelope
+from lib import dates, env, grounding, person, pipeline, schema, source_capture, x_envelope
 
 from contributions import merge_observations
 from tita_attribution import add_social_quotes
@@ -84,6 +84,8 @@ def main(argv=None):
     parser.add_argument("--save-dir", help="Parent directory for this run’s two outputs")
     parser.add_argument("--as-of", help="End of the research window (YYYY-MM-DD)")
     parser.add_argument("--x-posts", help="Validated public posts supplied by a host X lane")
+    parser.add_argument("--web-backend", default="auto", choices=grounding.WEB_BACKEND_CHOICES,
+                        help="General web search backend (auto prefers configured Tavily)")
     parser.add_argument("--person", action="store_true", help="Use the person identity gate")
     parser.add_argument("--identity-anchor", action="append", default=[], metavar="NAME",
                         help="A distinguishing organization, project or domain (repeatable)")
@@ -96,25 +98,40 @@ def main(argv=None):
     subject = args.subject.strip()
     if not subject:
         parser.error("A person or company name is required")
+    config = env.get_config()
+    if args.web_backend == "tavily" and not config.get("TAVILY_API_KEY"):
+        parser.error(grounding.TAVILY_KEY_REQUIRED)
     directory = env.resolve_memory_dir(args.save_dir)
     if not directory:
         parser.error("Tita needs a save directory for the brief and archive")
     records = {}
+    tavily_rows = []
     gaps: dict[str, set[str]] = {}
-    config = env.get_config()
     # The inherited engine can automatically attach a local document corpus.
     # Tita researches public contributions, even when private research is configured.
-    config["EXCLUDE_SOURCES"] = ",".join(sorted(env.exclude_sources(config) | {"corpus"}))
+    excluded_sources = env.exclude_sources(config) | {"corpus"}
+    config["EXCLUDE_SOURCES"] = ",".join(sorted(excluded_sources))
     if args.person:
         identity = person.PersonContext(full_name=subject)
         for anchor in args.identity_anchor:
             identity.add_anchor(anchor)
         config["_person"] = identity
     requested_sources = resolve_requested_sources(None, config)
+    web_backend = args.web_backend
+    if (
+        web_backend == "auto"
+        and config.get("TAVILY_API_KEY")
+        and "grounding" not in excluded_sources
+        and (requested_sources is None or "grounding" in requested_sources)
+    ):
+        web_backend = "tavily"
 
     def capture(platform, event, payload, context):
         if event == "gap":
             gaps.setdefault(platform, set()).add(payload)
+            return
+        if platform == "grounding" and event == "tavily_search":
+            tavily_rows.extend(payload)
             return
         decoder = DECODERS.get(platform)
         if decoder is None:
@@ -133,12 +150,18 @@ def main(argv=None):
                 parser.error(str(exc))
         try:
             report = pipeline.run(topic=subject, config=config, depth="default",
-                                  requested_sources=requested_sources, as_of_date=args.as_of, x_posts=x_posts)
+                                  requested_sources=requested_sources, as_of_date=args.as_of, x_posts=x_posts,
+                                  web_backend=web_backend)
         except pipeline.NoSourceAvailable:
             start, end = dates.get_date_range(30, as_of_date=args.as_of)
             skipped = {source: schema.SourceOutcome(source, schema.SKIPPED_UNCONFIGURED, attempted=False)
                        for source in requested_sources or ()}
             report = SimpleNamespace(range_from=start, range_to=end, source_status=skipped)
+    for record in tita_web.tavily_passages(
+        tavily_rows, (report.range_from, report.range_to), allow_reddit="reddit" not in excluded_sources,
+    ):
+        old = records.get(record.id)
+        records[record.id] = record if old is None else merge_observations(old, record)
     record_browser_coverage(config, requested_sources, report, gaps)
     for source in requested_sources or ():
         if source not in report.source_status:
@@ -157,11 +180,10 @@ def main(argv=None):
 def finish_run(directory, subject, report, records, gaps, identity, *, include=frozenset(), exclude=frozenset()):
     admitted = tita_admission.admit(subject, report, records, gaps, **identity,
                                     include=include, exclude=exclude)
-    for platform, reasons in gaps.items():
+    for platform in gaps:
         status = report.source_status.setdefault(platform, schema.SourceOutcome(platform, schema.PARTIAL))
         if status.state in {"ok", schema.NO_RESULTS}:
             status.state = schema.PARTIAL
-        status.detail = " ".join(filter(None, [status.detail, *sorted(reasons)]))
     dest = save_outputs(Path(directory), subject, report, admitted, gaps)
     print(dest / "brief.md")
     print(dest / "archive.jsonl")

@@ -182,7 +182,7 @@ GENERAL / NEWS / PROMPTING / RECOMMENDATIONS use `What I learned:` on line 3 and
 
 **Per-run source outcomes (doctor-aligned):** Read `## Partial Coverage` and `Report.source_status`. `no-results` means clean completion with zero matches. `partial`, `rate-limited`, `auth-failed`, `unreachable`, `timeout`, `schema-drift`, `skipped-unconfigured`, and `error` do not establish that a source was quiet. Never say "nothing on X/Reddit/YouTube" for those states; qualify partial coverage and use only returned evidence. The footer has counts, not outcomes. Do not invent repair prescriptions or add outcome text to it. Plain doctor predicts configuration health; `source_status` reports this run, and `doctor --postmortem` reads those outcomes from the last-run cache.
 
-**LAW 7 - YOU ARE THE PLANNER. `--plan` IS MANDATORY ON LOCAL NAMED-ENTITY TOPICS.** With `research_backend=hosted`, the API plans server-side. For local research on proper nouns, people, products, projects, and topics needing handle resolution, write the Step 0.75 JSON plan yourself, including applicable `polymarket_hints`. This needs no provider key. Verify the command passes `--plan -` before running it. The engine exits 2 before live probes if a required plan is absent. Internal planning is for headless/cron or the explicit no-host-WebSearch and jobs-only routes.
+**LAW 7 - YOU ARE THE PLANNER. `--plan` IS MANDATORY ON LOCAL NAMED-ENTITY TOPICS.** With `research_backend=hosted`, the API plans server-side. For local research on proper nouns, people, products, projects, and topics needing handle resolution, write the Step 0.75 JSON plan yourself, including applicable `polymarket_hints`. This needs no provider key. Verify the command passes `--plan -` before running it. The engine exits 2 before live probes if a required plan is absent. Internal planning is for headless/cron or the no-host-WebSearch route (including explicit Tavily or Brave), and jobs-only runs.
 
 Pass plans on stdin using `--plan -` and a quoted heredoc delimiter that does not occur as a line in the JSON, with no temporary file or cleanup trap. Run the heredoc directly in the shell tool. Never wrap the invocation in `bash -lc '...'` or `zsh -lc '...'`; apostrophes in search/ranking strings must remain data.
 
@@ -212,8 +212,8 @@ Check governing formatting/citation instructions first. Skip a conflicting prese
 5. If Polymarket markets bear on a story, give odds and movement on odds lines (at most three) or inline; never dollar volume.
 6. Preserve every required citation. Omit only unnecessary duplicate trailing source lists.
 7. Engagement counts select evidence; outside COUNTS IN PROSE exceptions, print one only when its size is the finding.
-8. On local engine paths with host WebSearch, verify `--emit=compact --plan -` with a quoted JSON heredoc and every applicable resolved handle/subreddit/hashtag/creator flag. If protocol was skipped, return to resolution/planning and run it; do not hide the engine's pre-research warning.
-9. For person topics on local engine paths, resolve at least `--x-handle`, `--github-user`, and `--subreddits`, typically `--x-related`, unless resolution explicitly established no account. A lone X handle is insufficient.
+8. On local engine paths with host WebSearch selected, verify `--emit=compact --plan -` with a quoted JSON heredoc and every applicable resolved handle/subreddit/hashtag/creator flag. If protocol was skipped, return to resolution/planning and run it; do not hide the engine's pre-research warning.
+9. For person topics on local engine paths with host WebSearch selected, resolve at least `--x-handle`, `--github-user`, and `--subreddits`, typically `--x-related`, unless resolution explicitly established no account. A lone X handle is insufficient.
 
 If one regeneration cannot satisfy a data-backed check, display the best supported result and name the unsatisfied check. Never fabricate missing evidence.
 

@@ -87,6 +87,7 @@ func Register(s *server.MCPServer, cfg Config) {
 			mcplib.WithString("topic", mcplib.Required(), mcplib.Description("The subject to research (a person, company, product, event, or general topic).")),
 			mcplib.WithString("emit", mcplib.Description("Output shape: 'compact' (default) for inline synthesis or 'html' for an HTML response.")),
 			mcplib.WithBoolean("save", mcplib.Description("Enable local research persistence, including export to the configured save directory. Defaults to false.")),
+			webBackendToolOption(),
 			mcplib.WithReadOnlyHintAnnotation(false),
 			mcplib.WithDestructiveHintAnnotation(false),
 			mcplib.WithOpenWorldHintAnnotation(true),
@@ -113,6 +114,11 @@ func makeResearchHandler(cfg Config) server.ToolHandlerFunc {
 			return mcplib.NewToolResultError(err.Error()), nil
 		}
 
+		webFlags, err := webBackendFlags(args)
+		if err != nil {
+			return mcplib.NewToolResultError(err.Error()), nil
+		}
+
 		src, err := cfg.engineFS()
 		if err != nil {
 			return mcplib.NewToolResultError(fmt.Sprintf("engine source unavailable: %v", err)), nil
@@ -132,7 +138,7 @@ func makeResearchHandler(cfg Config) server.ToolHandlerFunc {
 				return mcplib.NewToolResultError(err.Error()), nil
 			}
 		}
-		runArgs := researchRunArgs(topic, emit, saveDir, save)
+		runArgs := append(webFlags, researchRunArgs(topic, emit, saveDir, save)...)
 
 		res, runErr := engine.Run(ctx, engine.RunOptions{
 			CacheDir: cacheDir,

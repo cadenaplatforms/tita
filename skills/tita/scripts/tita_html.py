@@ -32,3 +32,24 @@ class BodyText(HTMLParser):
             self.hidden = max(0, self.hidden - 1)
         if tag in ("p", "div", "blockquote", "pre", "li") and not self.hidden:
             self.separator = "\n\n"
+
+
+class ArticlePage(BodyText):
+    """Visible text, explicit publication dates, and article bylines."""
+
+    def __init__(self):
+        super().__init__()
+        self.published = set()
+        self.authors = set()
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        attrs = dict(attrs)
+        field = attrs.get("property") or attrs.get("name") or attrs.get("itemprop")
+        value = attrs.get("content") if tag == "meta" else attrs.get("datetime") if tag == "time" else None
+        if not field or not value or not value.strip():
+            return
+        if field.casefold() in {"article:published_time", "datepublished"}:
+            self.published.add(value.strip())
+        elif tag == "meta" and field.casefold() == "author":
+            self.authors.add(value.strip())

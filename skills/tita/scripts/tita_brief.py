@@ -49,7 +49,8 @@ def _quotable(row):
 
 def _outside(row):
     return (_quotable(row) and row.metadata.get("window_role") == "current"
-            and not row.metadata.get("subject_voice"))
+            and not row.metadata.get("subject_voice")
+            and not row.metadata.get("subject_identity_unconfirmed"))
 
 
 def _excerpt(row):
@@ -106,7 +107,8 @@ def render_brief(subject, report, records, gaps=None):
     if official:
         lines.extend([CONTEXT, ""])
         for number, row in official[:2]:
-            lines.extend([f'{_plain(row.published_at or "Date unknown")} · {_citation(number, row, _excerpt(row))}', ""])
+            remark_date = str(row.metadata.get("quoted_year") or row.published_at or "Date unknown")
+            lines.extend([f"{_plain(remark_date)} · {_citation(number, row, _excerpt(row))}", ""])
 
     lines.extend([COVERAGE, ""])
     lines.append(f"Archived contributions: {len(records)}. Current attributable outside speakers: {count}.")
@@ -126,7 +128,10 @@ def render_brief(subject, report, records, gaps=None):
             state += " (not checked)"
         elif status.lane_failure_state and status.lane_failure_state != status.state:
             state += f" ({_plain(status.lane_failure_state)})"
-        detail = " ".join(_plain(reason) for reason in sorted((gaps or {}).get(source, ())))
+        notes = sorted((gaps or {}).get(source, ()))
+        if status.detail and status.detail.startswith("Tavily Search"):
+            notes.insert(0, status.detail)
+        detail = " ".join(_plain(note) for note in notes)
         lines.append(f"- {_plain(source)} — {state}" + (f". {detail}" if detail else ""))
     return "\n".join(lines) + "\n"
 

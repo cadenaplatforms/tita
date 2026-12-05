@@ -1,10 +1,11 @@
 """Public reviews and attributable words from reporting and research sources."""
 import re
+import time
 from urllib.parse import parse_qsl, urlsplit
 
 from contributions import Contribution, stable_id
-from lib import amazon, arxiv, grounding, meta_ads, news_rss, public_host
-from tita_html import BodyText
+from lib import amazon, arxiv, dates, grounding, http, meta_ads, news_rss, public_host
+from tita_html import ArticlePage, BodyText
 from tita_quotes import QUOTED, date_evidence, introduction, report_assessment
 
 
@@ -139,6 +140,83 @@ def _search(platform, event, payload, context):
             for words in (value if isinstance(value, list) else [value]):
                 yield from _passage(platform, words, title=title, url=url, date=date,
                                     author=_byline(row), publisher=publisher, partial=True)
+
+
+def _publisher_page(url, deadline, *, allow_reddit):
+    def allowed(target):
+        if _url(target) is None:
+            return False
+        if allow_reddit:
+            return True
+        host = (urlsplit(target).hostname or "").rstrip(".")
+        return host not in {"reddit.com", "redd.it"} and not host.endswith((".reddit.com", ".redd.it"))
+
+    if not allowed(url):
+        return None
+    landed = []
+    html = http.get_text(
+        url, accept="text/html", public_only=True, max_bytes=512 * 1024, landed=landed,
+        timeout=3, retries=0, deadline_monotonic=deadline, decode_errors="replace",
+        redirect_guard=allowed,
+    )
+    if not isinstance(html, str) or not landed or not allowed(landed[0]):
+        return None
+    page = ArticlePage()
+    try:
+        page.feed(html)
+        page.close()
+    except (ValueError, AssertionError):
+        return None
+    return landed[0], page
+
+
+def tavily_passages(items, date_range, *, allow_reddit):
+    """Keep partial evidence for review and date it only against the publisher."""
+    pages = {}
+    deadline = time.monotonic() + 8
+    for item in items:
+        url = _url(item["url"])
+        title = item["title"]
+        snippet = _visible(item["snippet"] or title)
+        if not url or not snippet:
+            continue
+        if url not in pages:
+            if len(pages) < 10 and time.monotonic() < deadline:
+                pages[url] = _publisher_page(url, deadline, allow_reddit=allow_reddit)
+        fetched = pages.get(url)
+        wording = snippet
+        published = None
+        byline = None
+        if fetched is not None:
+            url, page = fetched
+            publication_days = {stamp.date().isoformat() for value in page.published
+                                if (stamp := dates.parse_date(value))}
+            if len(publication_days) == 1:
+                published = next(iter(publication_days))
+                if not date_range[0] <= published <= date_range[1]:
+                    continue
+                # Use the publisher's surrounding words for date and speaker
+                # attribution. A short result can omit a historical lead-in or
+                # a speaker's affiliation even when the quotation is verbatim.
+                excerpt = " ".join(snippet.split())
+                matching = [passage for passage in "".join(page.parts).split("\n\n")
+                            if excerpt in " ".join(passage.split())]
+                if len(matching) == 1:
+                    wording = matching[0]
+                    if len(page.authors) == 1:
+                        byline = next(iter(page.authors))
+                else:
+                    published = None
+
+        for row in _passage("grounding", wording, title=title, url=url, date=published,
+                            author=byline, publisher=urlsplit(url).hostname, partial=True):
+            row.metadata["web_backend"] = "tavily"
+            row.metadata["tavily_date"] = item["metadata"]["tavily_date"]
+            if not row.author:
+                row.published_at = None
+            if row.published_at:
+                row.metadata["publication_verified_from"] = "publisher_page"
+            yield row
 
 
 def _grounding(event, payload, context):
