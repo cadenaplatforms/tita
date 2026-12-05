@@ -1073,6 +1073,10 @@ For competitor-vs-comparisons that recur, a pre-written JSON skeleton per client
 
 Pass as `--competitors-plan @client/competitors-plan.json` (or as a string). See `skills/last30days/references/comparison.md` for the full schema.
 
+### Claude Desktop MCP bundle
+
+Set the optional `TAVILY_API_KEY` in the Last30Days extension settings, then ask Claude to use Tavily for the current run. The MCP tools accept `web_backend` as a per-call argument. Use `tavily` or `brave` to explicitly select a provider, or omit the argument, leave it blank, or use `auto` for automatic selection. See the [MCP bundle guide](mcp/README.md#web-search-provider).
+
 ### Grok Bot
 
 On a Grok Bot host the bot exports `LAST30DAYS_HOST=grok-bot` on every engine call (first-run setup also persists it to `.env`), and X search runs through official channels only, in this order:

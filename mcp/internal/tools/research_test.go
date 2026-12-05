@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"unicode/utf8"
 
 	mcplib "github.com/mark3labs/mcp-go/mcp"
@@ -33,6 +34,30 @@ func TestResearchDescriptionCarriesSynthesisPolicyBeforeResults(t *testing.T) {
 		if !strings.Contains(tool.Tool.Description, policy) {
 			t.Errorf("research metadata lacks %q", policy)
 		}
+	}
+}
+
+func TestWebBackendErrorsNameTheArgumentWithoutEchoingInput(t *testing.T) {
+	t.Setenv(engine.CacheEnvOverride, t.TempDir())
+	// Invalid arguments must fail even when the engine is unavailable.
+	s := server.NewMCPServer("test", "test")
+	Register(s, Config{Version: "test", EngineFS: fstest.MapFS{}})
+	for _, name := range []string{"research", "preflight"} {
+		t.Run(name, func(t *testing.T) {
+			const unknown = "not-a-web-backend"
+			for _, value := range []any{unknown, 42} {
+				result, err := s.GetTool(name).Handler(t.Context(), newCallToolRequest(map[string]any{
+					"topic": "Fixture topic", "web_backend": value,
+				}))
+				if err != nil || result == nil || !result.IsError {
+					t.Fatalf("result = %+v, error = %v; want a tool error", result, err)
+				}
+				message := resultText(result)
+				if !strings.Contains(message, "web_backend must be") || strings.Contains(message, unknown) {
+					t.Errorf("unexpected validation message: %q", message)
+				}
+			}
+		})
 	}
 }
 
