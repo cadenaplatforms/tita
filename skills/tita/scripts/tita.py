@@ -157,7 +157,9 @@ def main(argv=None):
             skipped = {source: schema.SourceOutcome(source, schema.SKIPPED_UNCONFIGURED, attempted=False)
                        for source in requested_sources or ()}
             report = SimpleNamespace(range_from=start, range_to=end, source_status=skipped)
-    for record in tita_web.tavily_passages(tavily_rows, (report.range_from, report.range_to)):
+    for record in tita_web.tavily_passages(
+        tavily_rows, (report.range_from, report.range_to), allow_reddit="reddit" not in excluded_sources,
+    ):
         old = records.get(record.id)
         records[record.id] = record if old is None else merge_observations(old, record)
     record_browser_coverage(config, requested_sources, report, gaps)

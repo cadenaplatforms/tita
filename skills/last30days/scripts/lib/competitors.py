@@ -293,11 +293,10 @@ def discover_competitors(
 ) -> list[str]:
     """Discover `count` peer entities for `topic` via web search.
 
-    When ``EXA_API_KEY`` is set and the topic is a resolved company, Exa's
-    ``company`` category runs first even if Brave (or another backend) is
-    the general web search. Artist and person topics keep keyword SERP
-    mining only. Keyword SERPs fill any remaining slots and are the only
-    path without that key or without a company signal.
+    With automatic backend selection or an explicit Exa selection, Exa's
+    ``company`` category runs first for resolved companies when its key is
+    configured. Keyword searches fill any remaining slots and handle other
+    topics, providers, and configurations.
 
     Args:
         topic: The primary research topic.

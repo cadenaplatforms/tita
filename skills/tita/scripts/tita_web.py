@@ -142,14 +142,24 @@ def _search(platform, event, payload, context):
                                     author=_byline(row), publisher=publisher, partial=True)
 
 
-def _publisher_page(url, deadline):
+def _publisher_page(url, deadline, *, allow_reddit):
+    def allowed(target):
+        if _url(target) is None:
+            return False
+        if allow_reddit:
+            return True
+        host = (urlsplit(target).hostname or "").rstrip(".")
+        return host not in {"reddit.com", "redd.it"} and not host.endswith((".reddit.com", ".redd.it"))
+
+    if not allowed(url):
+        return None
     landed = []
     html = http.get_text(
         url, accept="text/html", public_only=True, max_bytes=512 * 1024, landed=landed,
         timeout=3, retries=0, deadline_monotonic=deadline, decode_errors="replace",
-        redirect_guard=lambda target: _url(target) is not None,
+        redirect_guard=allowed,
     )
-    if not isinstance(html, str) or not landed or not (public_url := _url(landed[0])):
+    if not isinstance(html, str) or not landed or not allowed(landed[0]):
         return None
     page = ArticlePage()
     try:
@@ -157,10 +167,10 @@ def _publisher_page(url, deadline):
         page.close()
     except (ValueError, AssertionError):
         return None
-    return public_url, page
+    return landed[0], page
 
 
-def tavily_passages(items, date_range):
+def tavily_passages(items, date_range, *, allow_reddit):
     """Keep partial evidence for review and date it only against the publisher."""
     pages = {}
     deadline = time.monotonic() + 8
@@ -172,7 +182,7 @@ def tavily_passages(items, date_range):
             continue
         if url not in pages:
             if len(pages) < 10 and time.monotonic() < deadline:
-                pages[url] = _publisher_page(url, deadline)
+                pages[url] = _publisher_page(url, deadline, allow_reddit=allow_reddit)
         fetched = pages.get(url)
         wording = snippet
         published = None

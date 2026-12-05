@@ -374,6 +374,27 @@ def test_tita_keeps_grounding_disabled(sources, excluded, selection, run_skill, 
     assert run_skill("tita", *selection) == 0
 
 
+@pytest.mark.parametrize("result_url", [
+    "https://www.reddit.com/r/ferries/comments/abc123/northwind/",
+    "https://redd.it/abc123",
+    ARTICLE_URL,
+])
+def test_tita_default_tavily_skips_excluded_reddit_page_fetches(result_url, run_skill, monkeypatch):
+    monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
+    monkeypatch.setenv("BRAVE_API_KEY", "dummy-brave")
+    monkeypatch.setenv("EXCLUDE_SOURCES", "reddit")
+
+    def replay(method, url, **kwargs):
+        if (method, url) == ("POST", TAVILY_URL):
+            return {"results": [{"url": result_url, "title": "Northwind ferry", "content": ARTICLE}]}
+        assert (method, url) == ("GET", ARTICLE_URL)
+        assert not kwargs["redirect_guard"]("https://old.reddit.com/r/ferries/comments/abc123/")
+        raise http.HTTPError("fixture blocked redirect")
+
+    monkeypatch.setattr(http, "request", replay)
+    assert run_skill("tita") == 0
+
+
 def test_jobs_general_web_search_uses_the_explicit_backend(run_skill, monkeypatch, capsys):
     monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
     monkeypatch.setenv("BRAVE_API_KEY", "dummy-brave")
