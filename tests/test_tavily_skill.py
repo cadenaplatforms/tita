@@ -204,7 +204,10 @@ def test_tita_uses_the_public_landing_page_and_quote_introduction(
         archived = next(row for row in published if row["id"] == quote["id"])
         assert archived["metadata"]["attribution"]["role"] == "spokesperson"
         assert archived["metadata"]["subject_voice"] is True
-        assert "Current attributable outside speakers: 0." in brief_path.read_text()
+        brief = brief_path.read_text()
+        assert "Current attributable outside speakers: 0." in brief
+        context = brief.split("## Subject context", 1)[1].split("## Source coverage", 1)[0]
+        assert "2019 · " in context
     finally:
         capture.unlink(missing_ok=True)
 

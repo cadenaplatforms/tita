@@ -106,7 +106,8 @@ def render_brief(subject, report, records, gaps=None):
     if official:
         lines.extend([CONTEXT, ""])
         for number, row in official[:2]:
-            lines.extend([f'{_plain(row.published_at or "Date unknown")} · {_citation(number, row, _excerpt(row))}', ""])
+            remark_date = str(row.metadata.get("quoted_year") or row.published_at or "Date unknown")
+            lines.extend([f"{_plain(remark_date)} · {_citation(number, row, _excerpt(row))}", ""])
 
     lines.extend([COVERAGE, ""])
     lines.append(f"Archived contributions: {len(records)}. Current attributable outside speakers: {count}.")
