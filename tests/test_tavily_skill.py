@@ -330,21 +330,48 @@ def test_tavily_preflight_reports_explicit_selection_without_network(key, run_sk
     assert report["status"] == ("ready" if key else "action_needed")
 
 
-@pytest.mark.parametrize("skill", ["last30days", "tita"])
-@pytest.mark.parametrize("selection", [[], ["--web-backend=brave"]])
-def test_both_keys_keep_brave_available(skill, selection, run_skill, monkeypatch):
-    monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
+@pytest.mark.parametrize(("skill", "tavily_key", "selection", "expected"), [
+    ("last30days", True, [], "brave"),
+    ("last30days", True, ["--web-backend=brave"], "brave"),
+    ("tita", True, [], "tavily"),
+    ("tita", True, ["--web-backend=auto"], "tavily"),
+    ("tita", True, ["--web-backend=brave"], "brave"),
+    ("tita", False, [], "brave"),
+])
+def test_skills_choose_web_backend(skill, tavily_key, selection, expected, run_skill, monkeypatch):
+    if tavily_key:
+        monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
     monkeypatch.setenv("BRAVE_API_KEY", "dummy-brave")
     requests = []
 
     def replay(method, url, **kwargs):
         requests.append((method, url))
+        if url == TAVILY_URL:
+            return {"results": []}
         return {"web": {"results": []}}
 
     monkeypatch.setattr(http, "request", replay)
     assert run_skill(skill, *selection) == 0
-    assert requests and all(method == "GET" and url.startswith("https://api.search.brave.com/")
-                            for method, url in requests)
+    assert requests
+    if expected == "tavily":
+        assert set(requests) == {("POST", TAVILY_URL)}
+    else:
+        assert all(method == "GET" and url.startswith("https://api.search.brave.com/")
+                   for method, url in requests)
+
+
+@pytest.mark.parametrize(("sources", "excluded", "selection"), [
+    ("grounding", "reddit,web", []),
+    ("github", "reddit,github", []),
+    ("grounding", "reddit", ["--web-backend=none"]),
+])
+def test_tita_keeps_grounding_disabled(sources, excluded, selection, run_skill, monkeypatch):
+    monkeypatch.setenv("TAVILY_API_KEY", "dummy-tavily")
+    monkeypatch.setenv("LAST30DAYS_DEFAULT_SEARCH", sources)
+    monkeypatch.setenv("EXCLUDE_SOURCES", excluded)
+    monkeypatch.setattr(http, "request", lambda *args, **kwargs: pytest.fail("Unexpected network request"))
+
+    assert run_skill("tita", *selection) == 0
 
 
 def test_jobs_general_web_search_uses_the_explicit_backend(run_skill, monkeypatch, capsys):

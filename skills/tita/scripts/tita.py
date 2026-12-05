@@ -85,7 +85,7 @@ def main(argv=None):
     parser.add_argument("--as-of", help="End of the research window (YYYY-MM-DD)")
     parser.add_argument("--x-posts", help="Validated public posts supplied by a host X lane")
     parser.add_argument("--web-backend", default="auto", choices=grounding.WEB_BACKEND_CHOICES,
-                        help="General web search backend for this run")
+                        help="General web search backend (auto prefers configured Tavily)")
     parser.add_argument("--person", action="store_true", help="Use the person identity gate")
     parser.add_argument("--identity-anchor", action="append", default=[], metavar="NAME",
                         help="A distinguishing organization, project or domain (repeatable)")
@@ -109,13 +109,22 @@ def main(argv=None):
     gaps: dict[str, set[str]] = {}
     # The inherited engine can automatically attach a local document corpus.
     # Tita researches public contributions, even when private research is configured.
-    config["EXCLUDE_SOURCES"] = ",".join(sorted(env.exclude_sources(config) | {"corpus"}))
+    excluded_sources = env.exclude_sources(config) | {"corpus"}
+    config["EXCLUDE_SOURCES"] = ",".join(sorted(excluded_sources))
     if args.person:
         identity = person.PersonContext(full_name=subject)
         for anchor in args.identity_anchor:
             identity.add_anchor(anchor)
         config["_person"] = identity
     requested_sources = resolve_requested_sources(None, config)
+    web_backend = args.web_backend
+    if (
+        web_backend == "auto"
+        and config.get("TAVILY_API_KEY")
+        and "grounding" not in excluded_sources
+        and (requested_sources is None or "grounding" in requested_sources)
+    ):
+        web_backend = "tavily"
 
     def capture(platform, event, payload, context):
         if event == "gap":
@@ -142,7 +151,7 @@ def main(argv=None):
         try:
             report = pipeline.run(topic=subject, config=config, depth="default",
                                   requested_sources=requested_sources, as_of_date=args.as_of, x_posts=x_posts,
-                                  web_backend=args.web_backend)
+                                  web_backend=web_backend)
         except pipeline.NoSourceAvailable:
             start, end = dates.get_date_range(30, as_of_date=args.as_of)
             skipped = {source: schema.SourceOutcome(source, schema.SKIPPED_UNCONFIGURED, attempted=False)
