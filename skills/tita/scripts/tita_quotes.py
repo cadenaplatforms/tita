@@ -39,6 +39,23 @@ def introduction(text, quote):
     return speaker, start, end
 
 
+def speaker_affiliation(text, quote, speaker):
+    """Return the affiliation explicitly attached to this named quote speaker."""
+    intro = introduction(text, quote)
+    if not intro or intro[0] != speaker:
+        return None
+    adjacent = text[intro[1]:quote.start()] or text[quote.end():intro[2]]
+    label = re.fullmatch(
+        rf"(?:{REPORTING_VERB}\s+)?(?P<affiliation>.+?)(?:['’]s)?[ \t]+"
+        rf"(?P<role>{_ROLE})[ \t]+{re.escape(speaker)}"
+        rf"(?:\s+{REPORTING_VERB})?\s*[:,]?\s*",
+        adjacent.lstrip(" \t\n,—-"),
+    )
+    if label and label["role"].casefold() != "customer":
+        return label["affiliation"]
+    return None
+
+
 def date_evidence(text, quote):
     """A year attached to this introduction timestamps the remark only to that year."""
     intro = introduction(text, quote)

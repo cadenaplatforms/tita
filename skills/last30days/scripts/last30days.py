@@ -57,7 +57,7 @@ if os.name == "nt":
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from lib import company_resolve, competitors as competitors_mod, corpus, dates, discovery_handoff, env, fetch_memo, freshness, health, html_render, http, patents, permission_preflight, person, pipeline, proxy, reddit, reddit_arctic, reddit_discover, reddit_envelope, reddit_health, reddit_search, reddit_session, registers, render, report_checklist, schema, shortform_envelope, subproc, ui, web_search_keyless, x_envelope, yahoo_finance
+from lib import company_resolve, competitors as competitors_mod, corpus, dates, discovery_handoff, env, fetch_memo, freshness, grounding, health, html_render, http, patents, permission_preflight, person, pipeline, proxy, reddit, reddit_arctic, reddit_discover, reddit_envelope, reddit_health, reddit_search, reddit_session, registers, render, report_checklist, schema, shortform_envelope, subproc, ui, web_search_keyless, x_envelope, yahoo_finance
 from lib.private_files import replace_private_text
 
 atexit.register(subproc.cleanup_children)
@@ -1003,7 +1003,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--web-backend", default="auto",
-                        choices=["auto", "brave", "exa", "serper", "parallel", "parallel-mcp", "keyless", "none"],
+                        choices=grounding.WEB_BACKEND_CHOICES,
                         help="Web search backend (default: auto; parallel-mcp explicitly opts into the "
                              "anonymous hosted MCP; keyless forces the zero-key floor)")
     parser.add_argument("--perplexity-search-type", choices=["web", "fast"],
@@ -4068,6 +4068,7 @@ def _will_tentatively_use_hosted_api(args: argparse.Namespace, topic: str) -> bo
         or args.deep_research
         or args.discover is not None
         or args.drill
+        or args.web_backend in grounding.LOCAL_WEB_BACKEND_KEYS
     ):
         return False
     if args.perplexity_search_type is not None and env.read_secret_env("PERPLEXITY_API_KEY"):
@@ -4820,6 +4821,14 @@ def _main(
         and _will_tentatively_use_hosted_api(args, topic)
     )
     config = env.get_config(policy=config_policy)
+    if args.web_backend != "auto":
+        config["_web_backend"] = args.web_backend
+    web_backend_pins_local = args.web_backend in grounding.LOCAL_WEB_BACKEND_KEYS
+    if (
+        args.web_backend == "tavily" and not config.get("TAVILY_API_KEY")
+        and topic and not (args.mock or args.preflight or args.diagnose or _is_admin_command(command_topic))
+    ):
+        parser.error(grounding.TAVILY_KEY_REQUIRED)
     if args.no_research_persistence:
         config["_no_research_persistence"] = True
     if args.perplexity_search_type is not None:
@@ -4942,7 +4951,8 @@ def _main(
         preflight_config = pipeline.with_plan_source_omissions(config, external_plan)
         diag = pipeline.diagnose(preflight_config, requested_sources, safe=True)
         hosted_bypassed = bool(
-            args.cached_report
+            web_backend_pins_local
+            or args.cached_report
             or args.mock
             or args.record_fixtures
             or args.discover is not None
@@ -5304,6 +5314,7 @@ def _main(
         and not args.record_fixtures
         and not resolved_corpus_dirs
         and not args.deep_research
+        and not web_backend_pins_local
         and (args.perplexity_search_type is None or not config.get("PERPLEXITY_API_KEY"))
     )
     # Validate hosted-only clarification flags before reloading local cookies or
@@ -5346,6 +5357,8 @@ def _main(
                 load_secret_stores=True,
             )
         )
+        if args.web_backend != "auto":
+            config["_web_backend"] = args.web_backend
         if args.no_research_persistence:
             config["_no_research_persistence"] = True
         if args.perplexity_search_type is not None:
@@ -5760,6 +5773,8 @@ def _main(
         if person_ctx is not None:
             config["_person"] = person_ctx
 
+        config["_web_resolution_window"] = requested_window
+        explicit_resolution = web_backend_pins_local
         auto_resolve_topic = topic
         if args.competitors_list is None and (args.competitors is None or comp_plan):
             from lib import planner as _planner
@@ -5768,7 +5783,7 @@ def _main(
                 auto_resolve_topic = vs_entities[0]
         if (
             not args.auto_resolve
-            and not external_plan
+            and (not external_plan or explicit_resolution)
             and not args.x_handle
             and not args.mock
             and _looks_like_entity_topic(auto_resolve_topic)
@@ -5779,9 +5794,11 @@ def _main(
                 "resolving the subject's handle so its own posts are not pruned\n"
             )
 
-        if args.auto_resolve and not external_plan:
+        if args.auto_resolve and (not external_plan or explicit_resolution):
             from lib import resolve
             resolution = resolve.auto_resolve(auto_resolve_topic, config)
+            if resolution.get("web_failures"):
+                config["_tavily_resolution_failures"] = resolution["web_failures"]
             if resolution.get("subreddits") and not subreddits:
                 subreddits = resolution["subreddits"]
                 sys.stderr.write(f"[AutoResolve] Subreddits: {', '.join(subreddits)}\n")
@@ -6088,6 +6105,7 @@ def _main(
             from lib import fanout, resolve as resolve_mod
 
             peers_auto_discovered = not comp_explicit
+            competitor_web_failures: dict[str, str] = {}
             if comp_explicit:
                 discovered = comp_explicit
             else:
@@ -6117,6 +6135,7 @@ def _main(
                     return 2
                 discovered = competitors_mod.discover_competitors(
                     topic, comp_count, config, lookback_days=args.lookback_days,
+                    **({"web_failures": competitor_web_failures} if args.web_backend == "tavily" else {}),
                     is_company=(
                         not main_company.get("company_via_person")
                         and main_company.get("company_peer_discovery")
@@ -6128,6 +6147,10 @@ def _main(
                     ),
                 )
                 if not discovered:
+                    if competitor_web_failures:
+                        summary = ", ".join(f"{label} {state}" for label, state in
+                                            sorted(competitor_web_failures.items()))
+                        sys.stderr.write(f"[Competitors] Tavily Search competitor discovery: {summary}.\n")
                     sys.stderr.write(
                         f"[Competitors] No peers discovered for {topic!r}; aborting "
                         "comparison run. Pass --competitors-list to override.\n"
@@ -6169,6 +6192,8 @@ def _main(
             # config concurrently.
             peer_base_config = dict(config)
             main_run_config = dict(peer_base_config)
+            if competitor_web_failures:
+                main_run_config["_tavily_competitor_failures"] = competitor_web_failures
 
             sys.stderr.write(
                 f"[Competitors] Comparing: {topic} vs " + " vs ".join(discovered) + "\n"
@@ -6178,6 +6203,7 @@ def _main(
                 # Resolution belongs to each entity, not the shared command.
                 entity_config = dict(peer_base_config)
                 entity_config.pop("_auto_resolve_context", None)
+                entity_config.pop("_tavily_resolution_failures", None)
                 # The main topic's company flags and run-scoped transient keys
                 # are not a peer's.
                 entity_config.pop("_company", None)
@@ -6248,6 +6274,8 @@ def _main(
                             f"{type(exc).__name__}: {exc}\n"
                         )
                         r = {}
+                    if r.get("web_failures"):
+                        entity_config["_tavily_resolution_failures"] = r["web_failures"]
                     resolved["x_handle"] = r.get("x_handle", "") or ""
                     resolved["subreddits"] = list(r.get("subreddits") or [])
                     resolved["github_user"] = r.get("github_user", "") or ""

@@ -8,7 +8,7 @@ import shutil
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import corpus, env, providers as provider_endpoints, proxy
+from . import corpus, env, grounding, providers as provider_endpoints, proxy
 
 
 ENDPOINT_OVERRIDE_KEYS = {
@@ -43,6 +43,7 @@ PROVIDER_CREDENTIALS = {
     "x_bearer": "X API bearer token",
     "x_cookies": "X browser cookies (AUTH_TOKEN/CT0)",
     "brave": "Brave Search API key",
+    "tavily": "Tavily Search API key",
     "exa": "Exa API key",
     "serper": "Serper API key",
     "parallel": "Parallel API key",
@@ -237,6 +238,8 @@ def build(
     configured_corpus_dirs = _configured_corpus_dirs(config)
     corpus_dirs = _planned_corpus_dirs(configured_corpus_dirs, requested_sources)
     hosted_base_valid = bool(api_base) and _valid_hosted_api_base(api_base)
+    web_backend = config.get("_web_backend")
+    web_backend_key = grounding.LOCAL_WEB_BACKEND_KEYS.get(web_backend)
     hosted_mode = bool(
         hosted_base_valid
         and hosted_api_key_present
@@ -244,9 +247,11 @@ def build(
         and not configured_corpus_dirs
         and not deep_research
         and not local_only_run
+        and not web_backend_key
     )
 
     providers = dict(diagnose.get("providers") or {})
+    tavily_key_present = _has_secret(config.get("TAVILY_API_KEY"))
     credentials = {
         "google": {
             "present": bool(
@@ -286,6 +291,8 @@ def build(
             "label": PROVIDER_CREDENTIALS["x_cookies"],
         },
         "brave": {"present": _has_secret(config.get("BRAVE_API_KEY")), "label": PROVIDER_CREDENTIALS["brave"]},
+        **({"tavily": {"present": tavily_key_present, "label": PROVIDER_CREDENTIALS["tavily"]}}
+           if web_backend == "tavily" or tavily_key_present else {}),
         "exa": {"present": _has_secret(config.get("EXA_API_KEY")), "label": PROVIDER_CREDENTIALS["exa"]},
         "serper": {"present": _has_secret(config.get("SERPER_API_KEY")), "label": PROVIDER_CREDENTIALS["serper"]},
         "parallel": {"present": _has_secret(config.get("PARALLEL_API_KEY")), "label": PROVIDER_CREDENTIALS["parallel"]},
@@ -348,6 +355,8 @@ def build(
     }
 
     action_items: list[str] = []
+    if web_backend_key and not credentials[web_backend]["present"]:
+        action_items.append(f"{web_backend_key} is required for --web-backend={web_backend}.")
     if ignored_project_config:
         action_items.append("Project config was ignored; set LAST30DAYS_TRUST_PROJECT_CONFIG=1 to trust it.")
     # get_config() already emptied these, so the provider flags above read them
@@ -397,6 +406,7 @@ def build(
         "network": {
             "available_sources": available_sources,
             "hosted_mode": hosted_mode,
+            **({"web_backend": diagnose.get("native_web_backend")} if web_backend_key else {}),
             "native_search": bool(diagnose.get("native_search")),
             "endpoint_overrides": active_endpoint_overrides,
             "ignored_endpoint_overrides": ignored_endpoint_overrides,
@@ -504,6 +514,8 @@ def render_text(preflight: dict[str, Any]) -> str:
     lines.append("Network:")
     if network.get("hosted_mode"):
         lines.append("- Hosted mode: active (LAST30DAYS_API_BASE)")
+    if network.get("web_backend"):
+        lines.append("- Web search backend: " + network["web_backend"])
     lines.append("- Available sources: " + _format_names(list(network.get("available_sources") or [])))
     if endpoint_overrides:
         lines.append("- Endpoint overrides active: " + _format_names(endpoint_overrides))

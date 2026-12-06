@@ -200,6 +200,17 @@ func TestBlueskyHandleAndXBackendDeclared(t *testing.T) {
 	}
 }
 
+func TestTavilyCredentialSetting(t *testing.T) {
+	m := loadManifest(t)
+	tavily := m.UserConfig["tavily_api_key"]
+	if tavily.Title != "TAVILY_API_KEY" || tavily.Type != "string" || !tavily.Sensitive || tavily.Required {
+		t.Errorf("Tavily setting = %+v, want an optional sensitive TAVILY_API_KEY string", tavily)
+	}
+	if got := m.Server.MCPConfig.Env["TAVILY_API_KEY"]; got != "${user_config.tavily_api_key}" {
+		t.Errorf("env[TAVILY_API_KEY] = %q, want Claude Desktop's Tavily setting", got)
+	}
+}
+
 func TestPlatformsMatchShippingMatrix(t *testing.T) {
 	m := loadManifest(t)
 	_, thisFile, _, ok := runtime.Caller(0)

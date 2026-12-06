@@ -244,6 +244,7 @@ class LaneBudget:
         # Board APIs that reached their own request limit while the lane
         # still had time: that call's failure, not the lane's.
         self.unanswered: list[str] = []
+        self.tavily_careers_failure: str | None = None
         # Set once the lane reached its answer for the topic, so a second
         # pass of the same run does not ask the same hosts again.
         self._settled = False
@@ -715,6 +716,7 @@ def _with_budget_outcome(
     if (
         artifact.get("tier") == "web" and not items and not quiet
         and not artifact.get("job_site_unreadable")
+        and not budget.tavily_careers_failure
     ):
         log_no_board([company])
     return artifact
@@ -2053,7 +2055,12 @@ def _search_for_careers_url(
         raw_items, _ = grounding.web_search(
             f"{company} careers jobs", date_range, config, backend=backend,
         )
-    except Exception:
+    except Exception as exc:
+        if backend == "tavily" and (budget := _BUDGET.get()) is not None:
+            budget.tavily_careers_failure = (
+                exc.outcome_state if isinstance(exc, http.HTTPError)
+                else http.classify_failure(message=str(exc))
+            )
         return None
     for raw in raw_items or []:
         if not isinstance(raw, dict):

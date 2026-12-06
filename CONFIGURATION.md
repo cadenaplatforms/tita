@@ -224,7 +224,7 @@ The source table covers the engine's research sources and optional comment or tr
 | TruthSocial | `TRUTHSOCIAL_TOKEN` | TruthSocial items | yes |
 | LinkedIn person profile and posts | `DEEPLINE_API_KEY` + a person run (`--employer`, `--linkedin`, or `--email`) | the person's current role, history, and own posts and reshares; posts inside the window rank, and older ones (up to a year) appear in the Person Profile when the window is thin. Without the key, ScrapeCreators reads a supplied or opted-in (`INCLUDE_SOURCES=linkedin`) profile for posts and links only | about $0.07 per person run at most |
 | Employer bio page | none; a person run with an employer domain, a work email, or an employer name the engine can resolve | the person's bio, title, and own links from the employer's team, about, leadership, or people page; links fill empty `--x-handle` / `--github-user` slots | free |
-| Web search | one of: `BRAVE_API_KEY`, `EXA_API_KEY`, `SERPER_API_KEY`, `PARALLEL_API_KEY` | `--auto-resolve` and Step 2 supplements | Brave has a free tier; native WebSearch on Claude Code / Codex / Gemini works as a fallback |
+| Web search | one of: `BRAVE_API_KEY`, `EXA_API_KEY`, `SERPER_API_KEY`, `PARALLEL_API_KEY`, or `TAVILY_API_KEY` (preferred by Tita and selectable per run in Last30Days) | General web grounding, `--auto-resolve` and Step 2 supplements | Brave has a free tier; native WebSearch on Claude Code / Codex / Gemini works as a fallback |
 | Perplexity Agent API / Search API / Deep Research | `PERPLEXITY_API_KEY` (preferred) or `OPENROUTER_API_KEY` (Sonar fallback) | `INCLUDE_SOURCES=perplexity`; `--deep-research` uses background Agent API with a direct key or synchronous Sonar through OpenRouter | no |
 | Caption-free transcription | `GROQ_API_KEY` (free tier, preferred) or `OPENAI_API_KEY` (paid backstop); requires `ffmpeg` | Whisper transcription for audio/video without captions (groundwork: module shipped, not yet auto-invoked by the engine) | Groq free tier is generous; needs ffmpeg installed |
 | Jobs / careers pages | none for public ATS/careers pages; a configured web backend can improve discovery and fallback | `--hiring-signals`, `--search jobs`, a host research plan that includes `jobs`, or any host-planned run about a company (`--official-site`, `--ticker`, `--company`, or a resolved company), where the engine adds `jobs` itself. Engine-planned company runs may add it automatically when no source list is supplied | public ATS/careers access is keyless; a configured web provider may charge for discovery or fallback |
@@ -298,8 +298,9 @@ CDP reads require `BROWSER_CONSENT=true`, or an explicit Chromium browser / `aut
 # Reasoning + planning (one provider; see priority below)
 GOOGLE_API_KEY=<your-gemini-key>
 
-# Web search backend (one is enough; Brave is the cheapest)
+# Web search backend
 BRAVE_API_KEY=<your-brave-key>
+# TAVILY_API_KEY=<your-tavily-key>  # preferred by Tita for general web search
 
 # Optional sources
 SCRAPECREATORS_API_KEY=<your-scrapecreators-key>
@@ -649,12 +650,17 @@ These redirect the request that carries the provider's `Authorization: Bearer <k
 
 ## Web search backend priority
 
-The search-source preference ladder, strict best-to-floor:
+`/tita <subject>` prefers Tavily for enabled general web search when `TAVILY_API_KEY` is set in the environment or `~/.config/last30days/.env`. Without the key, Tita uses the automatic routing below. Both Skills accept explicit provider choices such as `--web-backend=brave`. Ask `/last30days <topic>` explicitly to use Tavily. An explicit Tavily request reports a missing key before searching.
+
+The shared search preference order:
 
 1. **Host web search** - whatever web-search capability the agent session already has: built-in search, a deferred web-search tool that must be loaded first, or an installed connector such as Brave, Firecrawl, Exa, Serper, or another provider. Best results; used automatically on hosts that have it. A failed lookup for one specific tool name is not fatal when another web-search capability is available. Signalled to the engine via `LAST30DAYS_NATIVE_SEARCH=1` (the skill sets this for you when your agent session has web search) so the engine does not run a worse search underneath it.
 2. **Paid engine backend** - one of `BRAVE_API_KEY`, `EXA_API_KEY`, `SERPER_API_KEY`, `PARALLEL_API_KEY`, auto-detected in that order. Override per-run with `--web-backend=<name>`. Brave stays the default for generic last-30-days grounding when both Brave and Exa keys are set.
-3. **Explicit hosted MCP** - `--web-backend=parallel-mcp` opts this run into the anonymous `https://search.parallel.ai/mcp` server. Search objectives and queries reach Parallel; the option is never auto-selected. The free path needs no key, while an existing `PARALLEL_API_KEY` is sent as optional Bearer authentication for higher limits.
-4. **Keyless engine floor** - zero-key web search through DuckDuckGo, then Startpage if DuckDuckGo yields no results, then an optional SearXNG instance if both return nothing. Auto-selected only when the agent session has **no** host web search **and** no paid key is set, so headless/cron and hosts without a search tool still get general-web coverage. Force it explicitly with `--web-backend=keyless`.
+3. **Keyless engine floor** - zero-key web search through DuckDuckGo, then Startpage if DuckDuckGo yields no results, then an optional SearXNG instance if both return nothing. Auto-selected only when the agent session has **no** host web search **and** no paid key is set, so headless/cron and hosts without a search tool still get general-web coverage. Force it explicitly with `--web-backend=keyless`.
+
+Tavily supplies public links, partial excerpts, and date hints that can reflect a page update. Tita checks the publisher page for a publication date and attribution before archiving dated remarks. [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search)
+
+`--web-backend=parallel-mcp` directs a run to the anonymous `https://search.parallel.ai/mcp` server. Search objectives and queries reach Parallel. The free path works without a key, and an existing `PARALLEL_API_KEY` supplies optional Bearer authentication for higher limits.
 
 Relevant env vars:
 
@@ -664,7 +670,7 @@ Relevant env vars:
 | `LAST30DAYS_SEARXNG_URL=<base-url>` | Optional. A SearXNG instance used as the keyless-search fallback rung when both DuckDuckGo and Startpage return nothing. |
 | `LAST30DAYS_TRUSTPILOT_NO_BROWSER=1` | Optional. A truthy value skips the entire Trustpilot source, including retrieval with a warm session, so automated/headless runs (cron, CI, the eval harness) never call the CLI. A research run does not open a browser either way; this also skips the session check. |
 
-**Exa entity lookups.** When `EXA_API_KEY` is set, two entity-shaped calls use Exa even if Brave (or another backend) won the general web ladder above: an official-site search in Exa's `company` index after Wikidata names no company (a person's, programming language's, or OS's own domain is kept; competitor discovery still uses keyword SERPs for those topics, but a product company named after its app keeps company peers), and competitor discovery through Exa's `company` category once the topic has resolved as a company. Those calls omit `startPublishedDate` / `endPublishedDate` because Exa rejects date filters on `company` and `people` (https://exa.ai/docs/reference/search). Last-30-days news still uses the uncategorized dated path with highlights (https://exa.ai/docs/search/best-practices). Keyless and Brave-only runs are unchanged.
+**Exa entity lookups.** With `EXA_API_KEY` configured, the official-site search can use Exa's `company` index when Wikidata names no company. A resolved person's, programming language's, or operating system's domain is kept. Competitor discovery for a resolved company can also use the `company` category with automatic backend selection or an explicit Exa selection. For other providers or topics, competitor discovery uses keyword search. Exa's `company` and `people` categories omit `startPublishedDate` and `endPublishedDate`. Last-30-days news uses the uncategorized dated path with highlights. [Exa search API](https://exa.ai/docs/reference/search) · [Exa search best practices](https://exa.ai/docs/search/best-practices)
 
 Privacy note: the keyless floor sends your query to DuckDuckGo and, when earlier searches return nothing, to Startpage and your configured SearXNG instance. It is intended for public research; results may be cached snapshots. Automatic selection skips this floor when native search or a paid backend is available; an explicit `--web-backend=keyless` overrides that selection.
 
@@ -1070,6 +1076,10 @@ For competitor-vs-comparisons that recur, a pre-written JSON skeleton per client
 ```
 
 Pass as `--competitors-plan @client/competitors-plan.json` (or as a string). See `skills/last30days/references/comparison.md` for the full schema.
+
+### Claude Desktop MCP bundle
+
+Set the optional `TAVILY_API_KEY` in the Last30Days extension settings, then ask Claude to use Tavily for the current run. The MCP tools accept `web_backend` as a per-call argument. Use `tavily` or `brave` to explicitly select a provider, or omit the argument, leave it blank, or use `auto` for automatic selection. See the [MCP bundle guide](mcp/README.md#web-search-provider).
 
 ### Grok Bot
 

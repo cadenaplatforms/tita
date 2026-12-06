@@ -40,7 +40,9 @@ Common patterns:
 "${LAST30DAYS_PYTHON}" "${SKILL_DIR}/scripts/last30days.py" --diagnose --include-research-backend
 ```
 
-`--include-research-backend` adds `research_backend` (`hosted` or `local`) to the diagnostic JSON. Include any requested `--corpus`, `--deep-research`, and `--perplexity-search-type` flags to account for local routing.
+`--include-research-backend` reports `hosted` or `local`. Include requested `--corpus`, `--deep-research`, and `--perplexity-search-type` flags.
+
+**Explicit Tavily or Brave:** pass `--web-backend=tavily` or `--web-backend=brave` to diagnosis and execution. Verify `native_web_backend` and its credential. Follow the local route without host WebSearch in every mode, including comparisons and hiring. Skip Steps 0.5–0.75 and 2. Pass `--auto-resolve` even with a supplied plan. Include `grounding` in any supplied plan when diagnosis lists it and scope permits, even if it is the only source. Direct employer and ATS reads still apply.
 
 ### Hosted API route
 
@@ -190,6 +192,7 @@ Before running the engine, determine every applicable targeting flag and resolve
 | `--tiktok-creators={c1,c2,...}` | Step 0.55 | Creator / influencer / brand topics |
 | `--ig-creators={c1,c2,...}` | Step 0.55 | Creator / brand topics |
 | `--web-backend {backend}` | Explicit user request | Otherwise use automatic selection, including non-Latin topics. API backends require their resolved credential. |
+| `--web-backend tavily` | Explicit user request | Use Tavily for the Engine’s general web searches on this run. Requires `TAVILY_API_KEY`. Treat dates from Tavily as publish-or-update hints and cite the publisher’s own evidence for publication dates. |
 | `--web-backend parallel-mcp` | Explicit user request only | Use only when the user asks to use Parallel Search MCP. This opts the run into sending its search objective and queries to `https://search.parallel.ai/mcp`; never select it automatically. Anonymous use sends no authorization header; an existing `PARALLEL_API_KEY` is sent as Bearer auth. |
 | `--auto-resolve` | Fallback | WebSearch is available but Step 0.55 could not resolve everything cleanly — use as belt-and-suspenders |
 
@@ -571,7 +574,7 @@ Only show lines for platforms where something was resolved. On the Reddit line, 
 - For how_to: prioritize YouTube (tutorials) and Reddit (guides)
 - Primary subquery weight = 1.0, secondary = 0.6-0.8, peripheral = 0.3-0.5
 
-**Available sources (include every active one in the primary subquery):** use the engine's `ACTIVE_SOURCES_LIST`. The normal candidates are reddit, x, youtube, tiktok, instagram, hackernews, and polymarket; X remains part of the normal set when active and is simply omitted when unavailable. Optional: bluesky, truthsocial, threads, pinterest, grounding (web search - only if user has Brave/Exa/Serper key), digg (Digg clusters - only if `digg-pp-cli` is on PATH), v2ex (Chinese developer community - only when the user enabled it with `INCLUDE_SOURCES=v2ex`; when the user asks for V2EX or Chinese developer discussion, add `v2ex` to the full `--search` list), juejin (Chinese developer articles - only when the user enabled it with `INCLUDE_SOURCES=juejin`; when the user asks for Juejin/掘金 or Chinese developer articles, add `juejin` to the full `--search` list). `amazon` and `meta_ads` go in `--search`, not the plan (Step 0.5e / 0.5f)
+**Optional sources:** include active Bluesky, Truth Social, Threads and Pinterest. The engine attaches `grounding` for the selected web backend. Include Digg if `digg-pp-cli` is available. For requested V2EX or Juejin, include `v2ex` or `juejin` in the full `--search` list. `amazon` and `meta_ads` also go in `--search` (Steps 0.5e–0.5f).
 
 **Intent → freshness_mode mapping:**
 - breaking_news, prediction → `strict_recent`
@@ -595,8 +598,8 @@ Store your plan as `QUERY_PLAN_JSON` - you'll pass it to the script in the next 
 
 **For local engine research, verify all of the following before submitting the command. Hosted API research follows its separate route above.**
 
-1. With host WebSearch, complete Steps 0.55 and 0.75 before running the engine. Pass `--plan -` with the quoted JSON heredoc and every targeting flag resolved in Step 0.55. Return to either step if it was skipped.
-2. Without host WebSearch, skip Steps 0.55 and 0.75 and pass `--auto-resolve`.
+1. On the host WebSearch route, complete Steps 0.55 and 0.75. Pass `--plan -` with the quoted JSON heredoc and resolved targeting flags.
+2. Without host WebSearch or with explicit Tavily or Brave, skip Steps 0.55 and 0.75 and pass `--auto-resolve`.
 3. Use `--emit=compact` for the standard research flow. Reserve `--emit md` for inspection.
 
 ---
@@ -608,7 +611,7 @@ Store your plan as `QUERY_PLAN_JSON` - you'll pass it to the script in the next 
 
 Run in the foreground with a `300000` ms timeout for ordinary research. For `--deep-research`, allow the configured `LAST30DAYS_PERPLEXITY_DEEP_TIMEOUT_SECONDS` (default 600 seconds) plus five minutes. If foreground time is limited, start one managed background task or persistent session and wait for it to finish without resubmitting.
 
-**For local engine research on hosts with web search, pass your QUERY_PLAN_JSON via the --plan flag.** This tells the Python script to use your plan instead of its internal planner. For local research without host web search, omit `--plan` and use `--auto-resolve`.
+**On the host WebSearch route, pass QUERY_PLAN_JSON via `--plan`.** On the route without host WebSearch, use `--auto-resolve` and carry any selected web backend.
 
 **For local engine research, include `--x-handle={RESOLVED_HANDLE}` in the command. For comparison mode, use the single parallel comparison invocation in `comparison.md`, with outer targeting for the main entity and per-peer targeting in `--competitors-plan`. Also include the resolved Step 0.55 flags listed below.**
 
@@ -664,8 +667,7 @@ Add these targeting flags to that engine command before `<<'PLAN_EOF'`:
 - `--trustpilot-domain={RESOLVED_TRUSTPILOT_DOMAIN}` (from Step 0.5d, only when `trustpilot_can_run`; the flag also activates Trustpilot)
 - Omit any flag where the value was not resolved (empty).
 
-**For local engine research, if you skipped Steps 0.55 and 0.75 (no WebSearch -- OpenClaw, Codex, etc.), add:**
-- `--auto-resolve` (the engine will use Brave/Exa/Serper to discover subreddits and context, then plans internally)
+**If you skipped Steps 0.55 and 0.75, add `--auto-resolve` for engine targeting.**
 
 Under a detected agent host, a local engine research run with neither `--plan` nor `--auto-resolve` exits 2 (LAW 7).
 
@@ -681,7 +683,7 @@ Under a detected agent host, a local engine research run with neither `--plan` n
 
 ## STEP 2: HOST WEB SEARCH SUPPLEMENTS AFTER SCRIPT COMPLETES
 
-If host web search is unavailable, skip this step. Otherwise, after the script finishes, do WebSearch to supplement with blogs, tutorials, and news, through one post-engine isolated web search dispatch.
+Skip this step when host WebSearch is unavailable or Tavily or Brave is explicitly selected. Otherwise, use one post-engine isolated WebSearch dispatch for blogs, tutorials, and news.
 
 **Run 2-3 post-engine WebSearch supplements. This is a SEPARATE budget from Step 0.55 pre-research. Pre-research WebSearches DO NOT count against this budget.**
 
@@ -689,7 +691,6 @@ If host web search is unavailable, skip this step. Otherwise, after the script f
 - Zero supplements is almost never correct. The social-first engine misses long-form analysis, critic reactions, and news context that shape good synthesis. If you are tempted to skip supplements, run at least 2.
 - Ceiling: 3. Do not fire 5+ "just in case" - that is what pushed runtimes to 9 minutes on earlier validation.
 
-For every research mode on a host with web search, do supplements after the engine. Web search alone does not replace the engine.
 
 Choose search queries based on QUERY_TYPE:
 

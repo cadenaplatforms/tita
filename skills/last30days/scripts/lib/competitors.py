@@ -16,7 +16,7 @@ import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from . import company_resolve, dates, grounding, log
+from . import company_resolve, dates, grounding, http, log
 from .resolve import _has_backend
 
 # Peer cap vs total vs-entity cap (main + peers).
@@ -287,14 +287,16 @@ def discover_competitors(
     *,
     lookback_days: int = 30,
     is_company: bool | None = None,
+    backend: str = "auto",
+    date_range: tuple[str, str] | None = None,
+    web_failures: dict[str, str] | None = None,
 ) -> list[str]:
     """Discover `count` peer entities for `topic` via web search.
 
-    When ``EXA_API_KEY`` is set and the topic is a resolved company, Exa's
-    ``company`` category runs first even if Brave (or another backend) is
-    the general web search. Artist and person topics keep keyword SERP
-    mining only. Keyword SERPs fill any remaining slots and are the only
-    path without that key or without a company signal.
+    With automatic backend selection or an explicit Exa selection, Exa's
+    ``company`` category runs first for resolved companies when its key is
+    configured. Keyword searches fill any remaining slots and handle other
+    topics, providers, and configurations.
 
     Args:
         topic: The primary research topic.
@@ -306,6 +308,7 @@ def discover_competitors(
             signal) already established this topic as a company. False
             skips the company index. None reads ``config["_company"]`` /
             ``config["_company_signal"]``.
+        web_failures: When provided, receives states of failed Tavily lookups.
 
     Returns:
         A list of up to `count` entity names, deduped and ordered by score.
@@ -314,13 +317,16 @@ def discover_competitors(
     """
     if count < 1:
         return []
-    if not _has_backend(config):
+    if backend == "auto":
+        backend = config.get("_web_backend", "auto")
+    web_options = {"backend": backend} if backend != "auto" else {}
+    if not _has_backend(config, **web_options):
         _log("No web search backend available, skipping competitor discovery")
         return []
 
     exa_names: list[str] = []
     exa_key = grounding.exa_api_key(config)
-    if exa_key and _topic_is_company(config, is_company):
+    if backend in {"auto", "exa"} and exa_key and _topic_is_company(config, is_company):
         exa_names = _exa_competitors(topic, count, exa_key)
         if len(exa_names) >= count:
             _log(
@@ -329,13 +335,13 @@ def discover_competitors(
             )
             return exa_names
 
-    date_range = dates.get_date_range(lookback_days)
+    date_range = date_range or config.get("_web_resolution_window") or dates.get_date_range(lookback_days)
     queries = _queries_for(topic)
     collected: list[dict] = []
     searches_run = 0
 
     def _search(label: str, query: str) -> tuple[str, list[dict]]:
-        items, _artifact = grounding.web_search(query, date_range, config)
+        items, _artifact = grounding.web_search(query, date_range, config, **web_options)
         return label, items
 
     with ThreadPoolExecutor(max_workers=min(len(queries), MAX_DISCOVERY_WORKERS)) as executor:
@@ -351,6 +357,11 @@ def discover_competitors(
                 searches_run += 1
             except Exception as exc:
                 _log(f"Search failed for {label}: {exc}")
+                if backend == "tavily" and web_failures is not None:
+                    web_failures[label] = (
+                        exc.outcome_state if isinstance(exc, http.HTTPError)
+                        else http.classify_failure(message=str(exc))
+                    )
 
     serp_names = _extract_peer_entities(collected, topic, limit=count) if collected else []
     entities = _merge_peer_names(exa_names, serp_names, limit=count)

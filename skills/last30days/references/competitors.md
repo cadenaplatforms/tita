@@ -2,7 +2,7 @@
 
 Read when competitor mode is selected. The root also requires `comparison.md`; retain each entity's own targeting and plan.
 
-Competitor mode uses the local engine only. Follow the research runbook's backend diagnosis before discovering peers. If it selects the hosted API, ask whether to run locally and wait for the user's choice before searching or planning.
+Competitor mode uses the local engine only. Follow the research runbook's backend diagnosis before discovering peers. If it selects the hosted API, ask whether to run locally and wait for the user's choice before searching or planning. For explicit Tavily or Brave, use the route without host WebSearch and carry the selected `--web-backend` flag into the command.
 
 ### Competitor mode (`--competitors`)
 

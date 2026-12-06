@@ -8,7 +8,7 @@ from tita_quotes import REPORTING_VERB, date_evidence, introduction, named_quote
 
 def _role(record, subject, words, parent):
     if record.metadata.get("subject_voice"):
-        return "subject", subject, "grounded subject account"
+        return "subject", subject, record.metadata.get("subject_voice_evidence", "grounded subject account")
     if record.contribution_type == "reported_quote" and parent and record.author:
         name, company = re.escape(record.author), re.escape(subject)
         title = r"(?P<role>spokesperson|employee|customer)"
